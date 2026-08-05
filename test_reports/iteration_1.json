@@ -1,0 +1,35 @@
+{
+  "summary": "PokeVault backend fully validated. 39/39 pytest tests passed under enforced xdist config (-n 2 --dist loadscope). Covered: health, public catalog (sets/search/detail/history), auth guard (401 for missing/invalid tokens on 8 endpoints), auth/me with seeded session, full Collection CRUD (create/enrich/patch/delete), Wishlist (add/409-duplicate/enrich/delete), Alerts CRUD, Home dashboard (empty + with card), admin tick-prices creating price_history and populating GET /cards/{id}/history, Register-Push graceful degradation with placeholder EMERGENT_PUSH_KEY (verified push_devices upsert in Mongo), and Vision scan with a REAL Charizard base-set image downloaded from tcgdex - Gemini 3 Flash recognized the card and TCGdex match returned a best_match with card_id/name/price.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/conftest.py",
+    "/app/backend/tests/test_pokevault_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py uses deprecated FastAPI on_event hooks (@app.on_event startup/shutdown). Consider migrating to lifespan context manager. Not blocking, but will emit DeprecationWarnings on newer Starlette/FastAPI.",
+    "GET /api/collection and /api/home call _enrich_items which fires N sequential TCGdex HTTP requests (one per card). For users with large collections this will be slow. Consider asyncio.gather to parallelize or cache card metadata in Mongo.",
+    "record_prices_and_check_alerts iterates card_ids sequentially and fires TCGdex fetches serially - fine for cron but /api/admin/tick-prices could take a long time for many cards. Consider parallelization or a per-user tick endpoint.",
+    "auth_headers/api are session-scoped fixtures but the test file file is single-source-of-truth; consider adding rate-limit / abuse protection to /api/admin/tick-prices (currently any authenticated user can trigger it)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/conftest.py (created)",
+    "/app/backend/tests/test_pokevault_api.py (created)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "not tested (backend-only per request)"},
+  "seed_data_creation": "Per-xdist-worker test user + session created in MongoDB (user_test_0/user_test_1/etc. with corresponding tokens test-tok-0/1). Cleanup runs in session teardown for each worker. Design was required because enforced pytest.ini config uses -n 2 --dist loadscope; a single shared test user caused cross-worker unique-index races and collection state leakage between parallel classes. All test data is cleaned up on teardown.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend is fully green. Test suite lives at /app/backend/tests/test_pokevault_api.py (39 tests) and uses per-worker unique users to work under -n 2 --dist loadscope. If the review request specifies a single fixed user_id/session_token (e.g. user_test001 / test-tok-001), you must either (a) force serial with `pytest -n 0` or (b) keep the per-worker design in conftest.py - do NOT revert to a single shared user across xdist workers, it will fail with DuplicateKeyError on the users.email unique index. Vision scan uses a real downloaded PNG from https://assets.tcgdex.net/en/base/base1/4/high.png - flaky only if that CDN or the Emergent LLM key is down.",
+  "rca_of_issue": "N/A - no bugs found."
+}

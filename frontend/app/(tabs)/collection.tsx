@@ -1,0 +1,301 @@
+import React, { useCallback, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  Image,
+  RefreshControl,
+  Alert,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFocusEffect, useRouter } from "expo-router";
+
+import { colors, spacing, radius } from "@/src/theme";
+import { type as typography } from "@/src/theme/type";
+import * as api from "@/src/api/client";
+import { LoadingState, EmptyState } from "@/src/components/states";
+
+export default function Collection() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const [data, setData] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<"all" | "gain" | "loss">("all");
+
+  const load = useCallback(async () => {
+    try {
+      const d = await api.getCollection();
+      setData(d);
+    } catch {}
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const remove = async (entryId: string) => {
+    try {
+      await api.deleteCollectionEntry(entryId);
+      load();
+    } catch {}
+  };
+
+  if (loading)
+    return (
+      <View style={styles.container}>
+        <LoadingState />
+      </View>
+    );
+
+  const isEmpty = !data || data.items.length === 0;
+  const filtered = (data?.items || []).filter((it: any) => {
+    if (filter === "all") return true;
+    const gain = (it.current_price || 0) - (it.purchase_price || 0);
+    return filter === "gain" ? gain >= 0 : gain < 0;
+  });
+
+  const gainPositive = (data?.gain ?? 0) >= 0;
+
+  return (
+    <View style={styles.container} testID="collection-screen">
+      <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.surface }}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Collection</Text>
+          {!isEmpty ? (
+            <>
+              <Text style={styles.subLabel}>Total value</Text>
+              <Text style={[styles.total, { fontFamily: typography.displayFamily }]}>
+                €{(data?.total_value || 0).toFixed(2)}
+              </Text>
+              <View style={styles.summaryRow}>
+                <Text
+                  style={{
+                    color: gainPositive ? colors.success : colors.error,
+                    fontWeight: "700",
+                  }}
+                >
+                  {gainPositive ? "+" : ""}
+                  {data.gain.toFixed(2)}€ ({data.gain_pct.toFixed(2)}%)
+                </Text>
+                <Text style={styles.count}>· {data.count} cards</Text>
+              </View>
+
+              <View style={styles.filterRow}>
+                {(["all", "gain", "loss"] as const).map((f) => (
+                  <TouchableOpacity
+                    key={f}
+                    testID={`filter-chip-${f}`}
+                    onPress={() => setFilter(f)}
+                    style={[styles.chip, filter === f && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, filter === f && styles.chipTextActive]}>
+                      {f === "all" ? "All" : f === "gain" ? "Gainers" : "Losers"}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          ) : null}
+        </View>
+      </SafeAreaView>
+
+      {isEmpty ? (
+        <EmptyState
+          icon="albums-outline"
+          title="No cards yet"
+          subtitle="Tap Scan to add your first card by camera, or search the catalog."
+        >
+          <TouchableOpacity
+            testID="collection-empty-scan"
+            style={styles.emptyBtn}
+            onPress={() => router.push("/(tabs)/scan")}
+          >
+            <Ionicons name="scan" size={16} color={colors.onBrandPrimary} />
+            <Text style={styles.emptyBtnText}>Scan card</Text>
+          </TouchableOpacity>
+        </EmptyState>
+      ) : (
+        <FlatList
+          data={filtered}
+          keyExtractor={(item) => item.entry_id}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                load();
+              }}
+              tintColor={colors.brand}
+            />
+          }
+          contentContainerStyle={{
+            paddingHorizontal: spacing.xl,
+            paddingTop: spacing.sm,
+            paddingBottom: 140 + insets.bottom,
+            gap: spacing.md,
+          }}
+          renderItem={({ item }) => {
+            const gain =
+              (item.current_price || 0) * (item.quantity || 1) -
+              (item.purchase_price || 0) * (item.quantity || 1);
+            const gainClr = gain >= 0 ? colors.success : colors.error;
+            return (
+              <View style={styles.row}>
+                <TouchableOpacity
+                  testID={`collection-item-${item.entry_id}`}
+                  style={{ flexDirection: "row", flex: 1, gap: spacing.md, alignItems: "center" }}
+                  onPress={() =>
+                    router.push({ pathname: "/card/[id]", params: { id: item.card_id } })
+                  }
+                >
+                  {item.image ? (
+                    <Image source={{ uri: item.image }} style={styles.rowImg} />
+                  ) : (
+                    <View style={[styles.rowImg, { backgroundColor: colors.surfaceTertiary }]} />
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowName} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.rowMeta} numberOfLines={1}>
+                      {item.set_name} · {item.condition} · x{item.quantity}
+                    </Text>
+                    <View style={styles.rowPriceLine}>
+                      <Text style={styles.rowPrice}>
+                        €{((item.current_price || 0) * (item.quantity || 1)).toFixed(2)}
+                      </Text>
+                      {item.purchase_price ? (
+                        <Text style={[styles.rowGain, { color: gainClr }]}>
+                          {gain >= 0 ? "+" : ""}
+                          €{gain.toFixed(2)}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  testID={`remove-${item.entry_id}`}
+                  onPress={() =>
+                    Alert.alert("Remove card", "Remove this from your collection?", [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Remove",
+                        style: "destructive",
+                        onPress: () => remove(item.entry_id),
+                      },
+                    ])
+                  }
+                  style={styles.removeBtn}
+                >
+                  <Ionicons name="trash-outline" size={18} color={colors.error} />
+                </TouchableOpacity>
+              </View>
+            );
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.surface },
+  header: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
+  },
+  title: { color: colors.onSurface, fontSize: 26, fontWeight: "700" },
+  subLabel: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 11,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    fontWeight: "600",
+    marginTop: spacing.md,
+  },
+  total: {
+    color: colors.onSurface,
+    fontSize: 32,
+    fontWeight: "700",
+    marginTop: 2,
+  },
+  summaryRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+    alignItems: "center",
+  },
+  count: { color: colors.onSurfaceSecondary, fontSize: 13 },
+  filterRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: spacing.lg,
+  },
+  chip: {
+    height: 36,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSecondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipText: { color: colors.onSurfaceSecondary, fontSize: 13, fontWeight: "600" },
+  chipTextActive: { color: colors.onBrandPrimary },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: spacing.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    minHeight: 76,
+  },
+  rowImg: {
+    width: 48,
+    height: 68,
+    borderRadius: 6,
+    resizeMode: "cover",
+    backgroundColor: colors.surfaceTertiary,
+  },
+  rowName: { color: colors.onSurface, fontSize: 15, fontWeight: "600" },
+  rowMeta: { color: colors.onSurfaceSecondary, fontSize: 12, marginTop: 2 },
+  rowPriceLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 6,
+  },
+  rowPrice: { color: colors.brand, fontWeight: "700", fontSize: 15 },
+  rowGain: { fontSize: 12, fontWeight: "700" },
+  removeBtn: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: spacing.sm,
+  },
+  emptyBtn: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.brand,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radius.pill,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  emptyBtnText: { color: colors.onBrandPrimary, fontWeight: "700" },
+});

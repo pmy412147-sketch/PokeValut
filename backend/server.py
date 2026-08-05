@@ -1,60 +1,787 @@
-from fastapi import FastAPI, APIRouter
-from dotenv import load_dotenv
+"""PokeVault backend - Pokemon card tracker with AI recognition and market prices."""
+import os
+import uuid
+import json
+import base64
+import logging
+import asyncio
+from pathlib import Path
+from datetime import datetime, timezone, timedelta
+from typing import List, Optional, Any
+
+import httpx
+from fastapi import FastAPI, APIRouter, HTTPException, Header, Depends
+from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
-import os
-import logging
-from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List
-import uuid
-from datetime import datetime
+from dotenv import load_dotenv
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+load_dotenv(ROOT_DIR / ".env")
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+logger = logging.getLogger("pokevault")
 
-# Create the main app without a prefix
-app = FastAPI()
+# --- DB ---
+MONGO_URL = os.environ["MONGO_URL"]
+DB_NAME = os.environ.get("DB_NAME", "pokevault")
+mongo_client = AsyncIOMotorClient(MONGO_URL)
+db = mongo_client[DB_NAME]
 
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+# --- Keys ---
+EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
+EMERGENT_PUSH_KEY = os.environ.get("EMERGENT_PUSH_KEY", "placeholder")
+PUSH_BASE_URL = "https://integrations.emergentagent.com"
+
+# --- HTTP clients ---
+tcgdex_client = httpx.AsyncClient(base_url="https://api.tcgdex.net/v2/en", timeout=15.0)
+push_client = httpx.AsyncClient(
+    base_url=PUSH_BASE_URL, headers={"X-Push-Key": EMERGENT_PUSH_KEY}, timeout=10.0
+)
+auth_client = httpx.AsyncClient(base_url="https://demobackend.emergentagent.com", timeout=15.0)
+
+app = FastAPI(title="PokeVault API")
+api = APIRouter(prefix="/api")
 
 
-# Define Models
-class StatusCheck(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+# ==========================
+# Models
+# ==========================
+class SessionExchangeBody(BaseModel):
+    session_id: str
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
+class RegisterPushBody(BaseModel):
+    user_id: str
+    platform: str
+    device_token: str
+
+
+class CardSnapshot(BaseModel):
+    """Trimmed card representation stored in collection/wishlist."""
+    card_id: str
+    name: str
+    image: Optional[str] = None
+    set_id: Optional[str] = None
+    set_name: Optional[str] = None
+    rarity: Optional[str] = None
+    number: Optional[str] = None
+
+
+class AddCollectionBody(BaseModel):
+    card_id: str
+    condition: str = "NM"  # NM, LP, MP, HP, DMG
+    quantity: int = 1
+    purchase_price: Optional[float] = None
+    snapshot: Optional[CardSnapshot] = None
+
+
+class UpdateCollectionBody(BaseModel):
+    condition: Optional[str] = None
+    quantity: Optional[int] = None
+    purchase_price: Optional[float] = None
+
+
+class WishlistBody(BaseModel):
+    card_id: str
+    target_price: Optional[float] = None
+    snapshot: Optional[CardSnapshot] = None
+
+
+class ScanBody(BaseModel):
+    image_base64: str
+
+
+class AlertBody(BaseModel):
+    card_id: str
+    threshold_percent: float = 10.0
+    direction: str = "any"  # up, down, any
+
+
+# ==========================
+# Auth
+# ==========================
+async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing token")
+    token = authorization.split(" ", 1)[1].strip()
+    session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    expires_at = session["expires_at"]
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=401, detail="Session expired")
+    user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+
+@api.post("/auth/session")
+async def auth_session(body: SessionExchangeBody):
+    """Exchange Emergent session_id for our own session_token."""
+    resp = await auth_client.get(
+        "/auth/v1/env/oauth/session-data",
+        headers={"X-Session-ID": body.session_id},
+    )
+    if resp.status_code != 200:
+        logger.warning(f"Emergent auth failed: {resp.status_code} {resp.text}")
+        raise HTTPException(status_code=401, detail="Invalid session_id")
+
+    data = resp.json()
+    email = data.get("email")
+    name = data.get("name")
+    picture = data.get("picture")
+    session_token = data.get("session_token")
+    if not email or not session_token:
+        raise HTTPException(status_code=401, detail="Malformed session data")
+
+    existing = await db.users.find_one({"email": email}, {"_id": 0})
+    if existing:
+        user_id = existing["user_id"]
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$set": {"name": name, "picture": picture, "last_login": datetime.now(timezone.utc)}},
+        )
+    else:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        await db.users.insert_one(
+            {
+                "user_id": user_id,
+                "email": email,
+                "name": name,
+                "picture": picture,
+                "created_at": datetime.now(timezone.utc),
+                "last_login": datetime.now(timezone.utc),
+            }
+        )
+
+    await db.user_sessions.insert_one(
+        {
+            "session_token": session_token,
+            "user_id": user_id,
+            "created_at": datetime.now(timezone.utc),
+            "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
+        }
+    )
+
+    user_out = {"user_id": user_id, "email": email, "name": name, "picture": picture}
+    return {"session_token": session_token, "user": user_out}
+
+
+@api.get("/auth/me")
+async def auth_me(user: dict = Depends(get_current_user)):
+    return {
+        "user_id": user["user_id"],
+        "email": user["email"],
+        "name": user.get("name"),
+        "picture": user.get("picture"),
+    }
+
+
+@api.post("/auth/logout")
+async def auth_logout(user: dict = Depends(get_current_user), authorization: str = Header(...)):
+    token = authorization.split(" ", 1)[1].strip()
+    await db.user_sessions.delete_one({"session_token": token})
+    return {"status": "ok"}
+
+
+# ==========================
+# Card helpers (TCGdex)
+# ==========================
+def _card_price_from_tcgdex(card: dict) -> Optional[float]:
+    """Extract best available EUR/USD price from card pricing block."""
+    pricing = card.get("pricing") or {}
+    # cardmarket → EUR trend price
+    cm = pricing.get("cardmarket") or {}
+    if isinstance(cm, dict):
+        val = cm.get("avg") or cm.get("trendPrice") or cm.get("avg30") or cm.get("avg7")
+        if isinstance(val, (int, float)) and val > 0:
+            return float(val)
+    # tcgplayer → USD, take holofoil/normal/reverseHolofoil market price
+    tp = pricing.get("tcgplayer") or {}
+    if isinstance(tp, dict):
+        for variant in ("holofoil", "normal", "reverseHolofoil", "1stEditionHolofoil"):
+            v = tp.get(variant) or {}
+            if isinstance(v, dict):
+                mp = v.get("marketPrice") or v.get("midPrice") or v.get("avg")
+                if isinstance(mp, (int, float)) and mp > 0:
+                    return float(mp)
+    return None
+
+
+def _card_prices_by_condition(card: dict, base: Optional[float]) -> dict:
+    """Approximate prices per condition using standard TCG condition multipliers."""
+    if base is None:
+        return {}
+    multipliers = {"NM": 1.00, "LP": 0.85, "MP": 0.65, "HP": 0.45, "DMG": 0.25}
+    return {k: round(base * m, 2) for k, m in multipliers.items()}
+
+
+def _slim_card(card: dict) -> dict:
+    """Shape a card object for the frontend."""
+    base_price = _card_price_from_tcgdex(card)
+    return {
+        "card_id": card.get("id"),
+        "name": card.get("name"),
+        "image": (card.get("image") + "/high.png") if card.get("image") else None,
+        "image_low": (card.get("image") + "/low.png") if card.get("image") else None,
+        "hp": card.get("hp"),
+        "rarity": card.get("rarity"),
+        "number": card.get("localId"),
+        "types": card.get("types"),
+        "category": card.get("category"),
+        "illustrator": card.get("illustrator"),
+        "set_id": (card.get("set") or {}).get("id"),
+        "set_name": (card.get("set") or {}).get("name"),
+        "set_symbol": (card.get("set") or {}).get("symbol") + ".png" if (card.get("set") or {}).get("symbol") else None,
+        "set_total": (card.get("set") or {}).get("cardCount", {}).get("total"),
+        "price": base_price,
+        "prices_by_condition": _card_prices_by_condition(card, base_price),
+        "pricing_raw": card.get("pricing"),
+    }
+
+
+async def _fetch_card(card_id: str) -> Optional[dict]:
+    r = await tcgdex_client.get(f"/cards/{card_id}")
+    if r.status_code != 200:
+        return None
+    return r.json()
+
+
+# ==========================
+# Cards / search / detail
+# ==========================
+@api.get("/sets")
+async def list_sets():
+    r = await tcgdex_client.get("/sets")
+    if r.status_code != 200:
+        raise HTTPException(status_code=502, detail="TCGdex unavailable")
+    sets = r.json()
+    # Sort by release date desc when present
+    sets.sort(key=lambda s: (s.get("releaseDate") or ""), reverse=True)
+    out = []
+    for s in sets[:200]:
+        out.append(
+            {
+                "set_id": s.get("id"),
+                "name": s.get("name"),
+                "symbol": (s.get("symbol") + ".png") if s.get("symbol") else None,
+                "logo": (s.get("logo") + ".png") if s.get("logo") else None,
+                "card_count": (s.get("cardCount") or {}).get("total"),
+                "release_date": s.get("releaseDate"),
+            }
+        )
+    return {"sets": out}
+
+
+@api.get("/cards/search")
+async def search_cards(q: Optional[str] = None, set_id: Optional[str] = None, rarity: Optional[str] = None, limit: int = 40):
+    """Search cards by name / set / rarity. Returns lightweight results (no pricing to keep it fast)."""
+    params: dict = {"pagination:itemsPerPage": min(limit, 100), "pagination:page": 1}
+    if q:
+        params["name"] = f"like:{q}"
+    if set_id:
+        params["set.id"] = set_id
+    if rarity:
+        params["rarity"] = rarity
+
+    r = await tcgdex_client.get("/cards", params=params)
+    if r.status_code != 200:
+        raise HTTPException(status_code=502, detail="TCGdex unavailable")
+    cards = r.json()
+    out = []
+    for c in cards:
+        out.append(
+            {
+                "card_id": c.get("id"),
+                "name": c.get("name"),
+                "image": (c.get("image") + "/low.png") if c.get("image") else None,
+            }
+        )
+    return {"cards": out, "count": len(out)}
+
+
+@api.get("/cards/{card_id}")
+async def get_card(card_id: str):
+    card = await _fetch_card(card_id)
+    if not card:
+        raise HTTPException(status_code=404, detail="Card not found")
+    slim = _slim_card(card)
+    # attach history
+    history = await db.price_history.find({"card_id": card_id}, {"_id": 0}).sort("ts", 1).to_list(90)
+    slim["history"] = history
+    return slim
+
+
+@api.get("/cards/{card_id}/history")
+async def get_card_history(card_id: str, days: int = 30):
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    history = await db.price_history.find(
+        {"card_id": card_id, "ts": {"$gte": since}}, {"_id": 0}
+    ).sort("ts", 1).to_list(days)
+    return {"history": history}
+
+
+# ==========================
+# AI Scan
+# ==========================
+SCAN_SYSTEM = """You are an expert Pokemon TCG card identifier.
+Extract identifying fields from the card image and return STRICT JSON ONLY.
+Fields:
+  name: the Pokemon/card name printed on the card (as-is, no set suffix)
+  set_name: the printed set/expansion name or symbol description if visible
+  number: the collector number visible bottom-left (e.g. "4/102"), only the numerator if you see one, else null
+  hp: HP printed top-right as an integer, or null
+  rarity: one of Common, Uncommon, Rare, Rare Holo, Ultra Rare, Secret Rare, or null
+  confidence: 0.0-1.0 how confident you are
+Return ONLY the JSON object, no prose."""
+
+
+@api.post("/scan")
+async def scan_card(body: ScanBody, user: dict = Depends(get_current_user)):
+    """Identify a Pokemon card from a base64 image and match it in TCGdex."""
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=500, detail="LLM key missing")
+
+    # strip data-uri prefix if present
+    b64 = body.image_base64
+    if "," in b64 and b64.strip().startswith("data:"):
+        b64 = b64.split(",", 1)[1]
+
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"scan-{uuid.uuid4().hex[:8]}",
+        system_message=SCAN_SYSTEM,
+    ).with_model("gemini", "gemini-3-flash-preview")
+
+    image = ImageContent(image_base64=b64)
+    msg = UserMessage(text="Identify this Pokemon TCG card. Return JSON only.", file_contents=[image])
+
+    try:
+        response = await chat.send_message(msg)
+    except Exception as e:
+        logger.exception("Vision failed")
+        raise HTTPException(status_code=502, detail=f"Vision failed: {e}")
+
+    text = response if isinstance(response, str) else str(response)
+    # Extract JSON block
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:]
+    try:
+        parsed = json.loads(text)
+    except Exception:
+        # last-ditch: try to find { ... }
+        start = text.find("{")
+        end = text.rfind("}")
+        if start >= 0 and end > start:
+            try:
+                parsed = json.loads(text[start:end + 1])
+            except Exception:
+                parsed = {"name": None, "confidence": 0.0, "raw": text}
+        else:
+            parsed = {"name": None, "confidence": 0.0, "raw": text}
+
+    name = (parsed.get("name") or "").strip()
+    matches: list = []
+    if name:
+        r = await tcgdex_client.get("/cards", params={"name": f"like:{name}", "pagination:itemsPerPage": 20})
+        if r.status_code == 200:
+            for c in r.json():
+                matches.append(
+                    {
+                        "card_id": c.get("id"),
+                        "name": c.get("name"),
+                        "image": (c.get("image") + "/low.png") if c.get("image") else None,
+                    }
+                )
+
+    best = matches[0] if matches else None
+    best_full = None
+    if best:
+        card = await _fetch_card(best["card_id"])
+        if card:
+            best_full = _slim_card(card)
+
+    return {
+        "recognition": parsed,
+        "matches": matches,
+        "best_match": best_full,
+    }
+
+
+# ==========================
+# Collection
+# ==========================
+async def _enrich_items(items: list) -> list:
+    """Attach current price and image for each collection/wishlist item."""
+    out = []
+    for it in items:
+        card = await _fetch_card(it["card_id"])
+        if card:
+            slim = _slim_card(card)
+            base_price = slim.get("price")
+            cond_prices = slim.get("prices_by_condition") or {}
+            cond = it.get("condition", "NM")
+            current = cond_prices.get(cond) or base_price
+            it["current_price"] = current
+            it["name"] = slim.get("name")
+            it["image"] = slim.get("image_low")
+            it["set_name"] = slim.get("set_name")
+            it["rarity"] = slim.get("rarity")
+        out.append(it)
+    return out
+
+
+@api.get("/collection")
+async def get_collection(user: dict = Depends(get_current_user)):
+    items = await db.collection.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(1000)
+    items = await _enrich_items(items)
+    total_value = sum((i.get("current_price") or 0) * (i.get("quantity", 1)) for i in items)
+    total_cost = sum((i.get("purchase_price") or 0) * (i.get("quantity", 1)) for i in items)
+    gain = total_value - total_cost
+    gain_pct = (gain / total_cost * 100) if total_cost > 0 else 0.0
+    return {
+        "items": items,
+        "total_value": round(total_value, 2),
+        "total_cost": round(total_cost, 2),
+        "gain": round(gain, 2),
+        "gain_pct": round(gain_pct, 2),
+        "count": sum(i.get("quantity", 1) for i in items),
+    }
+
+
+@api.post("/collection")
+async def add_to_collection(body: AddCollectionBody, user: dict = Depends(get_current_user)):
+    card = await _fetch_card(body.card_id)
+    if not card:
+        raise HTTPException(status_code=404, detail="Card not found")
+
+    entry_id = f"col_{uuid.uuid4().hex[:12]}"
+    doc = {
+        "entry_id": entry_id,
+        "user_id": user["user_id"],
+        "card_id": body.card_id,
+        "condition": body.condition,
+        "quantity": body.quantity,
+        "purchase_price": body.purchase_price,
+        "added_at": datetime.now(timezone.utc),
+    }
+    await db.collection.insert_one(doc)
+    doc.pop("_id", None)
+    return {"status": "ok", "entry_id": entry_id, "entry": doc}
+
+
+@api.patch("/collection/{entry_id}")
+async def update_collection(entry_id: str, body: UpdateCollectionBody, user: dict = Depends(get_current_user)):
+    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    if not updates:
+        return {"status": "noop"}
+    res = await db.collection.update_one(
+        {"entry_id": entry_id, "user_id": user["user_id"]}, {"$set": updates}
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return {"status": "ok"}
+
+
+@api.delete("/collection/{entry_id}")
+async def delete_collection(entry_id: str, user: dict = Depends(get_current_user)):
+    res = await db.collection.delete_one({"entry_id": entry_id, "user_id": user["user_id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return {"status": "ok"}
+
+
+# ==========================
+# Wishlist
+# ==========================
+@api.get("/wishlist")
+async def get_wishlist(user: dict = Depends(get_current_user)):
+    items = await db.wishlist.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(500)
+    items = await _enrich_items(items)
+    return {"items": items}
+
+
+@api.post("/wishlist")
+async def add_to_wishlist(body: WishlistBody, user: dict = Depends(get_current_user)):
+    existing = await db.wishlist.find_one({"user_id": user["user_id"], "card_id": body.card_id})
+    if existing:
+        raise HTTPException(status_code=409, detail="Already in wishlist")
+    doc = {
+        "entry_id": f"wl_{uuid.uuid4().hex[:12]}",
+        "user_id": user["user_id"],
+        "card_id": body.card_id,
+        "target_price": body.target_price,
+        "added_at": datetime.now(timezone.utc),
+    }
+    await db.wishlist.insert_one(doc)
+    doc.pop("_id", None)
+    return {"status": "ok", "entry": doc}
+
+
+@api.delete("/wishlist/{card_id}")
+async def delete_wishlist(card_id: str, user: dict = Depends(get_current_user)):
+    res = await db.wishlist.delete_one({"user_id": user["user_id"], "card_id": card_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Not in wishlist")
+    return {"status": "ok"}
+
+
+# ==========================
+# Alerts
+# ==========================
+@api.get("/alerts")
+async def list_alerts(user: dict = Depends(get_current_user)):
+    items = await db.alerts.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(200)
+    return {"alerts": items}
+
+
+@api.post("/alerts")
+async def create_alert(body: AlertBody, user: dict = Depends(get_current_user)):
+    doc = {
+        "alert_id": f"al_{uuid.uuid4().hex[:12]}",
+        "user_id": user["user_id"],
+        "card_id": body.card_id,
+        "threshold_percent": body.threshold_percent,
+        "direction": body.direction,
+        "created_at": datetime.now(timezone.utc),
+    }
+    await db.alerts.insert_one(doc)
+    doc.pop("_id", None)
+    return {"status": "ok", "alert": doc}
+
+
+@api.delete("/alerts/{alert_id}")
+async def delete_alert(alert_id: str, user: dict = Depends(get_current_user)):
+    res = await db.alerts.delete_one({"alert_id": alert_id, "user_id": user["user_id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Not found")
+    return {"status": "ok"}
+
+
+# ==========================
+# Home dashboard
+# ==========================
+@api.get("/home")
+async def home_dashboard(user: dict = Depends(get_current_user)):
+    """Portfolio + top movers + sparkline."""
+    collection = await db.collection.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(1000)
+    enriched = await _enrich_items(collection)
+
+    total_value = sum((i.get("current_price") or 0) * (i.get("quantity", 1)) for i in enriched)
+    total_cost = sum((i.get("purchase_price") or 0) * (i.get("quantity", 1)) for i in enriched)
+    gain = total_value - total_cost
+
+    # Movers: per-card diff between latest and 7 days ago
+    card_ids = list({i["card_id"] for i in enriched})
+    since = datetime.now(timezone.utc) - timedelta(days=7)
+    movers = []
+    for cid in card_ids:
+        entries = await db.price_history.find(
+            {"card_id": cid, "ts": {"$gte": since}}, {"_id": 0}
+        ).sort("ts", 1).to_list(30)
+        if len(entries) >= 2:
+            old = entries[0]["price"]
+            new = entries[-1]["price"]
+            if old and old > 0:
+                pct = (new - old) / old * 100
+                card_item = next((i for i in enriched if i["card_id"] == cid), {})
+                movers.append(
+                    {
+                        "card_id": cid,
+                        "name": card_item.get("name"),
+                        "image": card_item.get("image"),
+                        "price": new,
+                        "change_pct": round(pct, 2),
+                    }
+                )
+    movers.sort(key=lambda m: abs(m["change_pct"]), reverse=True)
+
+    # Portfolio 7-day sparkline
+    sparkline = await _portfolio_sparkline(user["user_id"], enriched, days=7)
+
+    return {
+        "total_value": round(total_value, 2),
+        "total_cost": round(total_cost, 2),
+        "gain": round(gain, 2),
+        "gain_pct": round((gain / total_cost * 100) if total_cost > 0 else 0, 2),
+        "count": sum(i.get("quantity", 1) for i in enriched),
+        "movers": movers[:6],
+        "sparkline": sparkline,
+    }
+
+
+async def _portfolio_sparkline(user_id: str, items: list, days: int = 7) -> list:
+    """Sum daily card prices across the collection."""
+    if not items:
+        return []
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    # bucket per day
+    buckets: dict = {}
+    for it in items:
+        entries = await db.price_history.find(
+            {"card_id": it["card_id"], "ts": {"$gte": since}}, {"_id": 0}
+        ).sort("ts", 1).to_list(days + 5)
+        for e in entries:
+            day_key = e["ts"].strftime("%Y-%m-%d") if isinstance(e["ts"], datetime) else str(e["ts"])[:10]
+            buckets[day_key] = buckets.get(day_key, 0) + (e["price"] or 0) * it.get("quantity", 1)
+    series = [{"date": k, "value": round(v, 2)} for k, v in sorted(buckets.items())]
+    return series
+
+
+# ==========================
+# Push
+# ==========================
+@api.post("/register-push", status_code=201)
+async def register_push(body: RegisterPushBody, user: dict = Depends(get_current_user)):
+    # Persist device_token → user_id for our own book-keeping
+    await db.push_devices.update_one(
+        {"user_id": user["user_id"], "device_token": body.device_token},
+        {"$set": {"platform": body.platform, "updated_at": datetime.now(timezone.utc)}},
+        upsert=True,
+    )
+    try:
+        resp = await push_client.post(
+            "/api/v1/push/users/register",
+            json={"user_id": user["user_id"], "platform": body.platform, "device_token": body.device_token},
+        )
+        if resp.status_code >= 500:
+            logger.warning(f"Push provider 5xx: {resp.status_code}")
+            return {"status": "queued"}
+        if resp.status_code == 401:
+            logger.warning("EMERGENT_PUSH_KEY missing/invalid – push disabled")
+            return {"status": "disabled"}
+        resp.raise_for_status()
+    except Exception as e:
+        logger.warning(f"Push registration failed (non-blocking): {e}")
+    return {"status": "registered"}
+
+
+async def send_push(recipients: List[str], data: dict, idempotency_key: Optional[str] = None):
+    if not recipients:
+        return
+    payload: dict = {"recipients": recipients[:100], "data": data}
+    if idempotency_key:
+        payload["$idempotency_key"] = idempotency_key
+    try:
+        resp = await push_client.post("/api/v1/push/trigger", json=payload)
+        if resp.status_code >= 400:
+            logger.warning(f"Push trigger returned {resp.status_code}: {resp.text[:200]}")
+    except Exception as e:
+        logger.warning(f"Push send failed (non-blocking): {e}")
+
+
+# ==========================
+# Price recording / alert checking
+# ==========================
+async def record_prices_and_check_alerts():
+    """Runs daily. Records current price for every card in any user's collection or wishlist,
+    then compares to previous price and pushes alerts when thresholds are hit."""
+    logger.info("[scheduler] Recording daily prices…")
+    card_ids = set()
+    async for c in db.collection.find({}, {"card_id": 1, "_id": 0}):
+        card_ids.add(c["card_id"])
+    async for c in db.wishlist.find({}, {"card_id": 1, "_id": 0}):
+        card_ids.add(c["card_id"])
+
+    now = datetime.now(timezone.utc)
+    for cid in card_ids:
+        card = await _fetch_card(cid)
+        if not card:
+            continue
+        price = _card_price_from_tcgdex(card)
+        if price is None:
+            continue
+
+        # get prev price (previous stored entry)
+        prev = await db.price_history.find_one(
+            {"card_id": cid}, {"_id": 0, "price": 1}, sort=[("ts", -1)]
+        )
+        await db.price_history.insert_one({"card_id": cid, "price": price, "ts": now})
+
+        if not prev:
+            continue
+        prev_price = prev.get("price") or 0
+        if prev_price <= 0:
+            continue
+        pct = (price - prev_price) / prev_price * 100
+
+        # check user alerts
+        cursor = db.alerts.find({"card_id": cid})
+        async for al in cursor:
+            thr = al.get("threshold_percent", 10.0)
+            direction = al.get("direction", "any")
+            if abs(pct) < thr:
+                continue
+            if direction == "up" and pct <= 0:
+                continue
+            if direction == "down" and pct >= 0:
+                continue
+            await send_push(
+                recipients=[al["user_id"]],
+                data={
+                    "title": f"{card.get('name')} moved {pct:+.1f}%",
+                    "message": f"Now €{price:.2f} (was €{prev_price:.2f})",
+                    "action_url": f"/card/{cid}",
+                },
+                idempotency_key=f"{al['alert_id']}-{now.strftime('%Y%m%d')}",
+            )
+    logger.info(f"[scheduler] Priced {len(card_ids)} cards.")
+
+
+scheduler = AsyncIOScheduler(timezone="UTC")
+
+
+@app.on_event("startup")
+async def _startup():
+    await db.users.create_index("email", unique=True)
+    await db.users.create_index("user_id", unique=True)
+    await db.user_sessions.create_index("session_token", unique=True)
+    await db.user_sessions.create_index("expires_at", expireAfterSeconds=0)
+    await db.collection.create_index([("user_id", 1), ("card_id", 1)])
+    await db.wishlist.create_index([("user_id", 1), ("card_id", 1)])
+    await db.price_history.create_index([("card_id", 1), ("ts", -1)])
+    await db.alerts.create_index([("user_id", 1), ("card_id", 1)])
+
+    # Daily job at 03:00 UTC
+    scheduler.add_job(record_prices_and_check_alerts, "cron", hour=3, minute=0, id="daily_prices")
+    scheduler.start()
+    logger.info("Scheduler started (daily 03:00 UTC).")
+
+
+@app.on_event("shutdown")
+async def _shutdown():
+    scheduler.shutdown(wait=False)
+    await tcgdex_client.aclose()
+    await push_client.aclose()
+    await auth_client.aclose()
+    mongo_client.close()
+
+
+@api.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"service": "pokevault", "ok": True}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
+@api.post("/admin/tick-prices")
+async def admin_tick_prices(user: dict = Depends(get_current_user)):
+    """Manual trigger for the daily price recording. Any auth'd user can call it
+    (useful for testing chart data before waiting a full day)."""
+    await record_prices_and_check_alerts()
+    return {"status": "ok"}
 
-# Include the router in the main app
-app.include_router(api_router)
 
+app.include_router(api)
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
@@ -62,14 +789,3 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
-
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()

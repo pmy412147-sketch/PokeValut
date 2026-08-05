@@ -1,0 +1,396 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Image,
+  TouchableOpacity,
+  ActivityIndicator,
+  Dimensions,
+  Alert,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
+
+import { colors, spacing, radius } from "@/src/theme";
+import { type as typography } from "@/src/theme/type";
+import * as api from "@/src/api/client";
+import { Sparkline } from "@/src/components/Sparkline";
+
+const { width: SCREEN_W } = Dimensions.get("window");
+
+const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"] as const;
+
+export default function CardDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [card, setCard] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [condition, setCondition] = useState<(typeof CONDITIONS)[number]>("NM");
+  const [inWishlist, setInWishlist] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      const c = await api.getCard(String(id));
+      setCard(c);
+    } catch {}
+    setLoading(false);
+  }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const displayPrice = useMemo(() => {
+    if (!card) return null;
+    const byCond = card.prices_by_condition || {};
+    return byCond[condition] ?? card.price ?? null;
+  }, [card, condition]);
+
+  const historyPoints = useMemo(
+    () => (card?.history || []).map((h: any) => ({ value: h.price })),
+    [card],
+  );
+
+  const addToCollection = async () => {
+    if (!card) return;
+    setSaving(true);
+    try {
+      await api.addToCollection({
+        card_id: card.card_id,
+        condition,
+        quantity: 1,
+        purchase_price: displayPrice ?? undefined,
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert("Added", `${card.name} added to your collection`);
+    } catch (e: any) {
+      Alert.alert("Error", e?.message || "Failed to add");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleWishlist = async () => {
+    if (!card) return;
+    try {
+      if (inWishlist) {
+        await api.deleteWishlist(card.card_id);
+        setInWishlist(false);
+      } else {
+        await api.addToWishlist({ card_id: card.card_id });
+        setInWishlist(true);
+      }
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+  };
+
+  const createAlert = async () => {
+    if (!card) return;
+    try {
+      await api.createAlert({ card_id: card.card_id, threshold_percent: 10, direction: "any" });
+      Alert.alert("Alert set", "You'll be notified when this card moves ±10%");
+    } catch (e: any) {
+      Alert.alert("Error", e?.message || "Failed to set alert");
+    }
+  };
+
+  if (loading || !card) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={colors.brand} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container} testID="card-detail-screen">
+      <ScrollView contentContainerStyle={{ paddingBottom: 160 + insets.bottom }}>
+        <View style={styles.hero}>
+          {card.image ? (
+            <Image source={{ uri: card.image }} style={styles.heroImg} blurRadius={10} />
+          ) : (
+            <View style={[styles.heroImg, { backgroundColor: colors.surfaceSecondary }]} />
+          )}
+          <LinearGradient
+            colors={["rgba(12,12,12,0)", "rgba(12,12,12,0.6)", "#0C0C0C"]}
+            style={StyleSheet.absoluteFill}
+          />
+          <SafeAreaView edges={["top"]} style={styles.heroTopBar}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} testID="back-btn">
+              <Ionicons name="chevron-back" size={24} color={colors.onSurface} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={toggleWishlist} style={styles.iconBtn} testID="wishlist-btn">
+              <Ionicons
+                name={inWishlist ? "heart" : "heart-outline"}
+                size={22}
+                color={inWishlist ? colors.error : colors.onSurface}
+              />
+            </TouchableOpacity>
+          </SafeAreaView>
+          <View style={styles.heroContent}>
+            {card.image ? (
+              <Image source={{ uri: card.image }} style={styles.cardArt} />
+            ) : null}
+          </View>
+        </View>
+
+        <View style={{ paddingHorizontal: spacing.xl }}>
+          <Text style={styles.setLabel}>{card.set_name}</Text>
+          <Text style={[styles.name, { fontFamily: typography.displayFamily }]}>
+            {card.name}
+          </Text>
+          <View style={styles.metaRow}>
+            {card.rarity ? <MetaPill icon="star-outline" text={card.rarity} /> : null}
+            {card.hp ? <MetaPill icon="heart-outline" text={`HP ${card.hp}`} /> : null}
+            {card.number ? <MetaPill icon="pricetag-outline" text={`#${card.number}`} /> : null}
+          </View>
+
+          <Text style={styles.subLabel}>Market price</Text>
+          <Text style={[styles.price, { fontFamily: typography.displayFamily }]}>
+            {displayPrice != null ? `€${Number(displayPrice).toFixed(2)}` : "—"}
+          </Text>
+
+          {/* Condition selector */}
+          <View style={styles.condRow}>
+            {CONDITIONS.map((c) => {
+              const p = card.prices_by_condition?.[c];
+              const active = c === condition;
+              return (
+                <TouchableOpacity
+                  key={c}
+                  testID={`cond-${c}`}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setCondition(c);
+                  }}
+                  style={[styles.condCell, active && styles.condCellActive]}
+                >
+                  <Text style={[styles.condLabel, active && styles.condLabelActive]}>{c}</Text>
+                  <Text style={[styles.condPrice, active && { color: colors.onBrandPrimary }]}>
+                    {p ? `€${p.toFixed(0)}` : "—"}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={styles.chartCard}>
+            <View style={styles.chartHeader}>
+              <Text style={styles.chartTitle}>Price history</Text>
+              <Text style={styles.chartSub}>{card.history?.length ?? 0} points</Text>
+            </View>
+            {historyPoints.length >= 2 ? (
+              <Sparkline
+                data={historyPoints}
+                width={SCREEN_W - spacing.xl * 2 - spacing.md * 2}
+                height={110}
+              />
+            ) : (
+              <View style={styles.chartEmpty}>
+                <Ionicons name="analytics-outline" size={24} color={colors.muted} />
+                <Text style={styles.chartEmptyText}>
+                  Chart appears after multiple daily price snapshots.
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <TouchableOpacity
+            testID="create-alert-btn"
+            style={styles.alertBtn}
+            onPress={createAlert}
+          >
+            <Ionicons name="notifications-outline" size={16} color={colors.brand} />
+            <Text style={styles.alertBtnText}>Notify me when price moves ±10%</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+
+      <SafeAreaView edges={["bottom"]} style={styles.stickyFooter}>
+        <TouchableOpacity
+          testID="add-to-collection-btn"
+          style={[styles.primaryCta, saving && { opacity: 0.7 }]}
+          onPress={addToCollection}
+          disabled={saving}
+        >
+          {saving ? (
+            <ActivityIndicator color={colors.onBrandPrimary} />
+          ) : (
+            <>
+              <Ionicons name="add-circle" size={18} color={colors.onBrandPrimary} />
+              <Text style={styles.primaryCtaText}>Add {condition} to collection</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+function MetaPill({ icon, text }: { icon: any; text: string }) {
+  return (
+    <View style={styles.metaPill}>
+      <Ionicons name={icon} size={12} color={colors.onSurfaceSecondary} />
+      <Text style={styles.metaPillText}>{text}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.surface },
+  center: { flex: 1, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
+  hero: {
+    height: 420,
+    width: "100%",
+    backgroundColor: colors.surfaceSecondary,
+  },
+  heroImg: {
+    ...StyleSheet.absoluteFillObject,
+    resizeMode: "cover",
+  },
+  heroTopBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+  },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(23,23,23,0.7)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroContent: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 40,
+  },
+  cardArt: {
+    width: 220,
+    height: 300,
+    borderRadius: radius.md,
+    resizeMode: "contain",
+  },
+  setLabel: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 12,
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    fontWeight: "600",
+    marginTop: -spacing.md,
+  },
+  name: {
+    color: colors.onSurface,
+    fontSize: 30,
+    fontWeight: "700",
+    marginTop: 4,
+    marginBottom: spacing.md,
+  },
+  metaRow: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap", marginBottom: spacing.xl },
+  metaPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  metaPillText: { color: colors.onSurfaceSecondary, fontSize: 12, fontWeight: "600" },
+  subLabel: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 11,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    fontWeight: "600",
+  },
+  price: { color: colors.brand, fontSize: 36, fontWeight: "700", marginTop: 4 },
+  condRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.lg },
+  condCell: {
+    flex: 1,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+  },
+  condCellActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  condLabel: { color: colors.onSurfaceSecondary, fontSize: 12, fontWeight: "700" },
+  condLabelActive: { color: colors.onBrandPrimary },
+  condPrice: { color: colors.onSurfaceSecondary, fontSize: 11, marginTop: 4 },
+  chartCard: {
+    marginTop: spacing.xl,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chartHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: spacing.sm,
+  },
+  chartTitle: { color: colors.onSurface, fontSize: 14, fontWeight: "700" },
+  chartSub: { color: colors.onSurfaceSecondary, fontSize: 11 },
+  chartEmpty: {
+    height: 100,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+  },
+  chartEmptyText: {
+    color: colors.muted,
+    fontSize: 12,
+    textAlign: "center",
+    maxWidth: 240,
+  },
+  alertBtn: {
+    marginTop: spacing.xl,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.brandTertiary,
+    backgroundColor: "rgba(69,34,2,0.4)",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+  },
+  alertBtnText: { color: colors.brand, fontSize: 13, fontWeight: "600" },
+  stickyFooter: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    padding: spacing.lg,
+  },
+  primaryCta: {
+    backgroundColor: colors.brand,
+    height: 54,
+    borderRadius: radius.md,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+  },
+  primaryCtaText: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 15 },
+});

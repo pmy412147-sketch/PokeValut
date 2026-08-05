@@ -1,0 +1,366 @@
+import React, { useCallback, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  RefreshControl,
+  TouchableOpacity,
+  Image,
+  Dimensions,
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFocusEffect, useRouter } from "expo-router";
+
+import { colors, spacing, radius } from "@/src/theme";
+import { type as typography } from "@/src/theme/type";
+import * as api from "@/src/api/client";
+import { useAuth } from "@/src/context/AuthContext";
+import { Sparkline } from "@/src/components/Sparkline";
+import { LoadingState, EmptyState } from "@/src/components/states";
+
+const { width: SCREEN_W } = Dimensions.get("window");
+
+export default function Home() {
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const router = useRouter();
+  const [data, setData] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const d = await api.getHome();
+      setData(d);
+    } catch (e: any) {
+      console.warn("home load failed", e?.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  if (loading) {
+    return (
+      <View style={styles.container} testID="home-screen">
+        <LoadingState />
+      </View>
+    );
+  }
+
+  const gainPositive = (data?.gain ?? 0) >= 0;
+  const isEmpty = !data || data.count === 0;
+
+  return (
+    <View style={styles.container} testID="home-screen">
+      <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.surface }}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.hello}>Hey{user?.name ? `, ${user.name.split(" ")[0]}` : ""}</Text>
+            <Text style={styles.heroLabel}>Portfolio</Text>
+          </View>
+          <TouchableOpacity
+            testID="header-profile-avatar"
+            onPress={() => router.push("/(tabs)/profile")}
+            style={styles.avatar}
+          >
+            {user?.picture ? (
+              <Image source={{ uri: user.picture }} style={styles.avatarImg} />
+            ) : (
+              <Ionicons name="person" size={18} color={colors.onSurface} />
+            )}
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 140 + insets.bottom }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              load();
+            }}
+            tintColor={colors.brand}
+          />
+        }
+      >
+        {isEmpty ? (
+          <EmptyState
+            icon="albums-outline"
+            title="Your vault is empty"
+            subtitle="Scan a card or search to build your collection and start tracking market value."
+          >
+            <TouchableOpacity
+              testID="empty-scan-cta"
+              style={styles.primaryCta}
+              onPress={() => router.push("/(tabs)/scan")}
+            >
+              <Ionicons name="scan" size={18} color={colors.onBrandPrimary} />
+              <Text style={styles.primaryCtaText}>Scan first card</Text>
+            </TouchableOpacity>
+          </EmptyState>
+        ) : (
+          <>
+            <View style={styles.portfolioCard}>
+              <LinearGradient
+                colors={[colors.brandTertiary, "rgba(23,23,23,0)"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <Text style={styles.portfolioLabel}>Total value</Text>
+              <Text
+                testID="portfolio-total"
+                style={[styles.portfolioValue, { fontFamily: typography.displayFamily }]}
+              >
+                €{data.total_value.toFixed(2)}
+              </Text>
+              <View style={styles.gainRow}>
+                <View
+                  style={[
+                    styles.gainPill,
+                    { backgroundColor: gainPositive ? "rgba(16,185,129,0.15)" : "rgba(239,68,68,0.15)" },
+                  ]}
+                >
+                  <Ionicons
+                    name={gainPositive ? "arrow-up" : "arrow-down"}
+                    size={12}
+                    color={gainPositive ? colors.success : colors.error}
+                  />
+                  <Text style={[styles.gainText, { color: gainPositive ? colors.success : colors.error }]}>
+                    {data.gain_pct.toFixed(2)}%
+                  </Text>
+                </View>
+                <Text style={styles.gainCurrency}>
+                  {gainPositive ? "+" : ""}€{data.gain.toFixed(2)} all-time
+                </Text>
+              </View>
+              {data.sparkline?.length > 1 ? (
+                <View style={{ marginTop: spacing.md, alignItems: "flex-end" }}>
+                  <Sparkline
+                    data={data.sparkline.map((s: any) => ({ value: s.value }))}
+                    width={SCREEN_W - spacing.xl * 2 - spacing.xl * 2}
+                    height={64}
+                  />
+                </View>
+              ) : (
+                <Text style={styles.hintText}>
+                  Sparkline appears once daily prices are recorded (auto every day at 3 AM UTC).
+                </Text>
+              )}
+              <View style={styles.metaRow}>
+                <View style={styles.metaBlock}>
+                  <Text style={styles.metaLabel}>Cards</Text>
+                  <Text style={styles.metaValue}>{data.count}</Text>
+                </View>
+                <View style={styles.metaBlock}>
+                  <Text style={styles.metaLabel}>Cost basis</Text>
+                  <Text style={styles.metaValue}>€{data.total_cost.toFixed(2)}</Text>
+                </View>
+              </View>
+            </View>
+
+            {data.movers?.length > 0 ? (
+              <View style={{ marginTop: spacing.xl }}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>Top movers</Text>
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.moversRow}
+                >
+                  {data.movers.map((m: any) => (
+                    <TouchableOpacity
+                      key={m.card_id}
+                      testID={`mover-${m.card_id}`}
+                      onPress={() => router.push({ pathname: "/card/[id]", params: { id: m.card_id } })}
+                      style={styles.moverCard}
+                    >
+                      {m.image ? (
+                        <Image source={{ uri: m.image }} style={styles.moverImg} />
+                      ) : (
+                        <View style={[styles.moverImg, { backgroundColor: colors.surfaceTertiary }]} />
+                      )}
+                      <Text style={styles.moverName} numberOfLines={1}>
+                        {m.name}
+                      </Text>
+                      <View style={styles.moverPriceRow}>
+                        <Text style={styles.moverPrice}>€{Number(m.price).toFixed(2)}</Text>
+                        <Text
+                          style={{
+                            color: m.change_pct >= 0 ? colors.success : colors.error,
+                            fontWeight: "700",
+                            fontSize: 12,
+                          }}
+                        >
+                          {m.change_pct >= 0 ? "+" : ""}
+                          {m.change_pct.toFixed(1)}%
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : (
+              <View style={{ marginTop: spacing.xl, paddingHorizontal: spacing.xl }}>
+                <Text style={styles.hintText}>
+                  Movers appear here after at least 2 days of price data.
+                </Text>
+              </View>
+            )}
+          </>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.surface },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
+  },
+  hello: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 13,
+    letterSpacing: 0.5,
+  },
+  heroLabel: {
+    color: colors.onSurface,
+    fontSize: 22,
+    fontWeight: "700",
+    marginTop: 2,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceSecondary,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  avatarImg: { width: 40, height: 40 },
+  portfolioCard: {
+    marginHorizontal: spacing.xl,
+    marginTop: spacing.md,
+    padding: spacing.xl,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
+  },
+  portfolioLabel: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 12,
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    fontWeight: "600",
+  },
+  portfolioValue: {
+    color: colors.onSurface,
+    fontSize: 42,
+    fontWeight: "700",
+    marginTop: spacing.sm,
+  },
+  gainRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  gainPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  gainText: { fontSize: 12, fontWeight: "700" },
+  gainCurrency: { color: colors.onSurfaceSecondary, fontSize: 13 },
+  metaRow: {
+    flexDirection: "row",
+    marginTop: spacing.lg,
+    gap: spacing.xl,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: spacing.lg,
+  },
+  metaBlock: { flex: 1 },
+  metaLabel: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 11,
+    textTransform: "uppercase",
+    letterSpacing: 1.2,
+    fontWeight: "600",
+    marginBottom: 4,
+  },
+  metaValue: { color: colors.onSurface, fontSize: 16, fontWeight: "700" },
+  hintText: {
+    color: colors.muted,
+    fontSize: 12,
+    marginTop: spacing.md,
+    lineHeight: 18,
+  },
+  sectionHeader: {
+    paddingHorizontal: spacing.xl,
+    marginBottom: spacing.md,
+  },
+  sectionTitle: { color: colors.onSurface, fontSize: 18, fontWeight: "700" },
+  moversRow: { paddingHorizontal: spacing.xl, gap: spacing.md },
+  moverCard: {
+    width: 140,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  moverImg: {
+    width: "100%",
+    height: 150,
+    borderRadius: radius.sm,
+    resizeMode: "cover",
+    marginBottom: spacing.sm,
+  },
+  moverName: { color: colors.onSurface, fontSize: 13, fontWeight: "600" },
+  moverPriceRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 4,
+  },
+  moverPrice: { color: colors.onSurfaceSecondary, fontSize: 12 },
+  primaryCta: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.brand,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radius.pill,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  primaryCtaText: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 15 },
+});

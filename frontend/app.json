@@ -1,24 +1,29 @@
 {
   "expo": {
-    "name": "frontend",
+    "name": "PokeVault",
     "slug": "frontend",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "frontend",
-    "userInterfaceStyle": "automatic",
+    "scheme": "pokevault",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.pokemoncardtracker.b3hhf2"
+      "bundleIdentifier": "com.emergent.pokemoncardtracker.b3hhf2",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Scan cards to identify and value them",
+        "NSPhotoLibraryUsageDescription": "Pick a card photo to identify it"
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#000000"
+        "backgroundColor": "#0C0C0C"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.emergent.pokemoncardtracker.b3hhf2"
+      "package": "com.emergent.pokemoncardtracker.b3hhf2",
+      "permissions": ["CAMERA", "READ_EXTERNAL_STORAGE", "POST_NOTIFICATIONS"]
     },
     "web": {
       "bundler": "metro",
@@ -33,9 +38,22 @@
           "image": "./assets/images/splash-image.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#000000"
+          "backgroundColor": "#0C0C0C"
         }
-      ]
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "PokeVault needs your camera to scan Pokémon cards."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "PokeVault needs access to pick a card photo."
+        }
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true

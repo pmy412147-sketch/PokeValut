@@ -1,0 +1,101 @@
+import { storage } from "@/src/utils/storage";
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+export const AUTH_TOKEN_KEY = "pv_session_token";
+
+async function authHeaders(): Promise<Record<string, string>> {
+  const token = await storage.secureGet<string>(AUTH_TOKEN_KEY, "");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function req<T = any>(
+  path: string,
+  init: RequestInit & { auth?: boolean } = {},
+): Promise<T> {
+  const { auth = true, ...rest } = init;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(rest.headers as Record<string, string> | undefined),
+  };
+  if (auth) {
+    Object.assign(headers, await authHeaders());
+  }
+  const res = await fetch(`${BACKEND_URL}${path}`, { ...rest, headers });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      const j = await res.json();
+      msg = j.detail || msg;
+    } catch {}
+    const err: any = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  const text = await res.text();
+  return (text ? JSON.parse(text) : {}) as T;
+}
+
+// Auth
+export const exchangeSession = (session_id: string) =>
+  req<{ session_token: string; user: any }>("/api/auth/session", {
+    method: "POST",
+    body: JSON.stringify({ session_id }),
+    auth: false,
+  });
+export const me = () => req("/api/auth/me");
+export const logout = () => req("/api/auth/logout", { method: "POST" });
+
+// Cards
+export const listSets = () => req<{ sets: any[] }>("/api/sets", { auth: false });
+export const searchCards = (q?: string, set_id?: string) => {
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (set_id) params.set("set_id", set_id);
+  return req<{ cards: any[] }>(`/api/cards/search?${params.toString()}`, { auth: false });
+};
+export const getCard = (id: string) => req<any>(`/api/cards/${id}`, { auth: false });
+export const getCardHistory = (id: string, days = 30) =>
+  req<{ history: any[] }>(`/api/cards/${id}/history?days=${days}`, { auth: false });
+
+// Scan
+export const scan = (image_base64: string) =>
+  req<any>("/api/scan", { method: "POST", body: JSON.stringify({ image_base64 }) });
+
+// Collection
+export const getCollection = () => req<any>("/api/collection");
+export const addToCollection = (b: any) =>
+  req<any>("/api/collection", { method: "POST", body: JSON.stringify(b) });
+export const updateCollection = (id: string, b: any) =>
+  req<any>(`/api/collection/${id}`, { method: "PATCH", body: JSON.stringify(b) });
+export const deleteCollectionEntry = (id: string) =>
+  req<any>(`/api/collection/${id}`, { method: "DELETE" });
+
+// Wishlist
+export const getWishlist = () => req<any>("/api/wishlist");
+export const addToWishlist = (b: any) =>
+  req<any>("/api/wishlist", { method: "POST", body: JSON.stringify(b) });
+export const deleteWishlist = (card_id: string) =>
+  req<any>(`/api/wishlist/${card_id}`, { method: "DELETE" });
+
+// Home
+export const getHome = () => req<any>("/api/home");
+
+// Alerts
+export const getAlerts = () => req<any>("/api/alerts");
+export const createAlert = (b: any) =>
+  req<any>("/api/alerts", { method: "POST", body: JSON.stringify(b) });
+export const deleteAlert = (id: string) =>
+  req<any>(`/api/alerts/${id}`, { method: "DELETE" });
+
+// Push
+export const registerPush = (b: {
+  user_id: string;
+  platform: string;
+  device_token: string;
+}) => req("/api/register-push", { method: "POST", body: JSON.stringify(b) });
+
+// Admin (dev only)
+export const tickPrices = () => req("/api/admin/tick-prices", { method: "POST" });
+
+export { BACKEND_URL };
