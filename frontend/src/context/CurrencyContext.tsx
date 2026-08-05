@@ -28,7 +28,7 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     (async () => {
-      const stored = await storage.get<Currency | null>(KEY, null);
+      const stored = await storage.getItem<Currency | null>(KEY, null);
       if (stored && ["EUR", "USD", "GBP"].includes(stored)) setCurrencyState(stored);
     })();
     api
@@ -39,7 +39,7 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
 
   const setCurrency = useCallback((c: Currency) => {
     setCurrencyState(c);
-    storage.set(KEY, c);
+    storage.setItem(KEY, c);
   }, []);
 
   const format = useCallback(

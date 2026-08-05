@@ -43,7 +43,7 @@ push_client = httpx.AsyncClient(
     base_url=PUSH_BASE_URL, headers={"X-Push-Key": EMERGENT_PUSH_KEY}, timeout=10.0
 )
 auth_client = httpx.AsyncClient(base_url="https://demobackend.emergentagent.com", timeout=15.0)
-fx_client = httpx.AsyncClient(base_url="https://api.frankfurter.dev", timeout=10.0)
+fx_client = httpx.AsyncClient(base_url="https://api.frankfurter.dev/v1", timeout=10.0)
 
 # In-memory FX cache (refreshed every 6h)
 _fx_cache: dict = {"ts": None, "rates": {"EUR": 1.0, "USD": 1.08, "GBP": 0.86}}
@@ -859,8 +859,11 @@ async def _get_rates() -> dict:
             data = r.json()
             rates = {"EUR": 1.0, **{k: float(v) for k, v in (data.get("rates") or {}).items()}}
             _fx_cache = {"ts": now, "rates": rates}
+        else:
+            _fx_cache["ts"] = now  # backoff even on failure
     except Exception as e:
         logger.warning(f"FX fetch failed: {e}")
+        _fx_cache["ts"] = now  # backoff even on exception
     return _fx_cache["rates"]
 
 
