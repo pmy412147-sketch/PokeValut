@@ -9,54 +9,60 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { KeyboardAvoidingView, Platform } from "react-native";
 
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
+import { useCurrency } from "@/src/context/CurrencyContext";
 import { EmptyState } from "@/src/components/states";
 
-export default function Search() {
+type Tab = "cards" | "market" | "people";
+
+export default function Market() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { format } = useCurrency();
+  const [tab, setTab] = useState<Tab>("cards");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [sets, setSets] = useState<any[]>([]);
-  const [activeSet, setActiveSet] = useState<string | null>(null);
-  const [results, setResults] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    api.listSets().then((r) => setSets(r.sets || [])).catch(() => {});
-  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query.trim()), 300);
     return () => clearTimeout(t);
   }, [query]);
 
-  const runSearch = useCallback(async () => {
+  // --- Cards catalog ---
+  const [sets, setSets] = useState<any[]>([]);
+  const [activeSet, setActiveSet] = useState<string | null>(null);
+  const [cardResults, setCardResults] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    api.listSets().then((r) => setSets(r.sets || [])).catch(() => {});
+  }, []);
+
+  const runCards = useCallback(async () => {
+    if (tab !== "cards") return;
     if (!debounced && !activeSet) {
-      setResults([]);
+      setCardResults([]);
       return;
     }
     setLoading(true);
     try {
       const r = await api.searchCards(debounced || undefined, activeSet || undefined);
-      setResults(r.cards || []);
+      setCardResults(r.cards || []);
     } catch {
-      setResults([]);
+      setCardResults([]);
     } finally {
       setLoading(false);
     }
-  }, [debounced, activeSet]);
-
-  useEffect(() => {
-    runSearch();
-  }, [runSearch]);
+  }, [tab, debounced, activeSet]);
+  useEffect(() => { runCards(); }, [runCards]);
 
   const filterChips = useMemo(
     () => [
@@ -66,19 +72,63 @@ export default function Search() {
     [sets],
   );
 
+  // --- Marketplace listings ---
+  const [listings, setListings] = useState<any[]>([]);
+  const [marketLoading, setMarketLoading] = useState(false);
+  const runMarket = useCallback(async () => {
+    if (tab !== "market") return;
+    setMarketLoading(true);
+    try {
+      const r = await api.listMarket({ q: debounced || undefined });
+      setListings(r.listings || []);
+    } catch {
+      setListings([]);
+    } finally {
+      setMarketLoading(false);
+    }
+  }, [tab, debounced]);
+  useEffect(() => { runMarket(); }, [runMarket]);
+
+  // --- People ---
+  const [people, setPeople] = useState<any[]>([]);
+  const [peopleLoading, setPeopleLoading] = useState(false);
+  const runPeople = useCallback(async () => {
+    if (tab !== "people") return;
+    if (debounced.length < 2) {
+      setPeople([]);
+      return;
+    }
+    setPeopleLoading(true);
+    try {
+      const r = await api.searchUsers(debounced);
+      setPeople(r.users || []);
+    } catch {
+      setPeople([]);
+    } finally {
+      setPeopleLoading(false);
+    }
+  }, [tab, debounced]);
+  useEffect(() => { runPeople(); }, [runPeople]);
+
   return (
-    <View style={styles.container} testID="search-screen">
+    <View style={styles.container} testID="market-screen">
       <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.surface }}>
         <View style={styles.header}>
-          <Text style={styles.title}>Search</Text>
+          <Text style={styles.title}>Market</Text>
           <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
             <View style={styles.searchBar}>
               <Ionicons name="search" size={18} color={colors.onSurfaceSecondary} />
               <TextInput
-                testID="search-input"
+                testID="market-search-input"
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Charizard, Pikachu, Mewtwo…"
+                placeholder={
+                  tab === "cards"
+                    ? "Charizard, Pikachu…"
+                    : tab === "market"
+                    ? "Search listings…"
+                    : "Search @handle or name"
+                }
                 placeholderTextColor={colors.muted}
                 style={styles.searchInput}
                 autoCorrect={false}
@@ -92,82 +142,193 @@ export default function Search() {
               ) : null}
             </View>
           </KeyboardAvoidingView>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipsRow}
-            style={{ height: 56 }}
-          >
-            {filterChips.map((c) => {
-              const active = activeSet === c.key;
+          <View style={styles.segRow}>
+            {(["cards", "market", "people"] as Tab[]).map((t) => {
+              const active = tab === t;
               return (
                 <TouchableOpacity
-                  key={String(c.key ?? "all")}
-                  testID={`set-chip-${c.key ?? "all"}`}
-                  onPress={() => setActiveSet(c.key)}
-                  style={[styles.chip, active && styles.chipActive]}
+                  key={t}
+                  testID={`seg-${t}`}
+                  onPress={() => setTab(t)}
+                  style={[styles.seg, active && styles.segActive]}
                 >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
-                    {c.label}
+                  <Text style={[styles.segText, active && styles.segTextActive]}>
+                    {t === "cards" ? "Cards" : t === "market" ? "For sale" : "People"}
                   </Text>
                 </TouchableOpacity>
               );
             })}
-          </ScrollView>
+          </View>
+          {tab === "cards" ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipsRow}
+              style={{ height: 56 }}
+            >
+              {filterChips.map((c) => {
+                const active = activeSet === c.key;
+                return (
+                  <TouchableOpacity
+                    key={String(c.key ?? "all")}
+                    testID={`set-chip-${c.key ?? "all"}`}
+                    onPress={() => setActiveSet(c.key)}
+                    style={[styles.chip, active && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
+                      {c.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          ) : null}
         </View>
       </SafeAreaView>
 
-      {loading ? (
-        <View style={styles.loader}>
-          <ActivityIndicator color={colors.brand} />
-        </View>
-      ) : results.length === 0 ? (
-        <EmptyState
-          icon="search-outline"
-          title={debounced || activeSet ? "No matches" : "Start typing to search"}
-          subtitle={
-            debounced || activeSet
-              ? "Try a different name, set or filter."
-              : "Search by name, or pick a set to browse."
-          }
-        />
-      ) : (
-        <FlatList
-          data={results}
-          numColumns={2}
-          keyExtractor={(item) => item.card_id}
-          contentContainerStyle={{
-            paddingHorizontal: spacing.lg,
-            paddingBottom: 140 + insets.bottom,
-            gap: spacing.md,
-          }}
-          columnWrapperStyle={{ gap: spacing.md }}
-          renderItem={({ item }) => (
+      {tab === "cards" ? (
+        loading ? (
+          <View style={styles.loader}>
+            <ActivityIndicator color={colors.brand} />
+          </View>
+        ) : cardResults.length === 0 ? (
+          <EmptyState
+            icon="search-outline"
+            title={debounced || activeSet ? "No matches" : "Search the catalog"}
+            subtitle={debounced || activeSet ? "Try a different name or set." : "Type a card name or pick a set."}
+          />
+        ) : (
+          <FlatList
+            data={cardResults}
+            numColumns={2}
+            keyExtractor={(item) => item.card_id}
+            contentContainerStyle={styles.gridContent(insets.bottom)}
+            columnWrapperStyle={{ gap: spacing.md }}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                testID={`market-card-${item.card_id}`}
+                style={styles.cardTile}
+                onPress={() => router.push({ pathname: "/card/[id]", params: { id: item.card_id } })}
+                activeOpacity={0.85}
+              >
+                {item.image ? (
+                  <Image source={{ uri: item.image }} style={styles.cardImg} />
+                ) : (
+                  <View style={[styles.cardImg, styles.cardImgPlaceholder]}>
+                    <Ionicons name="image-outline" size={26} color={colors.muted} />
+                  </View>
+                )}
+                <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
+              </TouchableOpacity>
+            )}
+          />
+        )
+      ) : tab === "market" ? (
+        marketLoading ? (
+          <View style={styles.loader}><ActivityIndicator color={colors.brand} /></View>
+        ) : listings.length === 0 ? (
+          <EmptyState
+            icon="storefront-outline"
+            title="No listings yet"
+            subtitle="Nobody has listed a card matching your search. Try clearing filters or list one yourself."
+          >
             <TouchableOpacity
-              testID={`search-card-${item.card_id}`}
-              style={styles.cardTile}
-              onPress={() => router.push({ pathname: "/card/[id]", params: { id: item.card_id } })}
-              activeOpacity={0.85}
+              testID="empty-new-listing"
+              style={styles.primaryBtn}
+              onPress={() => router.push("/listing/new")}
             >
-              {item.image ? (
-                <Image source={{ uri: item.image }} style={styles.cardImg} />
-              ) : (
-                <View style={[styles.cardImg, styles.cardImgPlaceholder]}>
-                  <Ionicons name="image-outline" size={26} color={colors.muted} />
-                </View>
-              )}
-              <Text style={styles.cardName} numberOfLines={1}>
-                {item.name}
-              </Text>
+              <Ionicons name="add-circle" size={18} color={colors.onBrandPrimary} />
+              <Text style={styles.primaryBtnText}>List a card</Text>
             </TouchableOpacity>
-          )}
-        />
+          </EmptyState>
+        ) : (
+          <FlatList
+            data={listings}
+            keyExtractor={(l) => l.listing_id}
+            contentContainerStyle={styles.listContent(insets.bottom)}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                testID={`listing-${item.listing_id}`}
+                style={styles.listingRow}
+                onPress={() => router.push({ pathname: "/listing/[id]", params: { id: item.listing_id } })}
+              >
+                {item.card?.image ? (
+                  <Image source={{ uri: item.card.image }} style={styles.listingImg} />
+                ) : (
+                  <View style={[styles.listingImg, { backgroundColor: colors.surfaceTertiary }]} />
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.listingName} numberOfLines={1}>{item.card?.name}</Text>
+                  <Text style={styles.listingSub} numberOfLines={1}>
+                    {item.condition} · {item.card?.set_name}
+                  </Text>
+                  <Text style={styles.listingSeller} numberOfLines={1}>
+                    @{item.seller?.handle || item.seller?.name || "trainer"}
+                  </Text>
+                </View>
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text style={styles.listingPrice}>{format(item.price)}</Text>
+                  {item.card?.market_price ? (
+                    <Text style={styles.listingMarket}>mkt {format(item.card.market_price)}</Text>
+                  ) : null}
+                </View>
+              </TouchableOpacity>
+            )}
+          />
+        )
+      ) : (
+        peopleLoading ? (
+          <View style={styles.loader}><ActivityIndicator color={colors.brand} /></View>
+        ) : people.length === 0 ? (
+          <EmptyState
+            icon="people-outline"
+            title="Find trainers"
+            subtitle="Type at least 2 characters of a handle or name."
+          />
+        ) : (
+          <FlatList
+            data={people}
+            keyExtractor={(u) => u.user_id}
+            contentContainerStyle={styles.listContent(insets.bottom)}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                testID={`user-${item.user_id}`}
+                style={styles.userRow}
+                onPress={() => router.push({ pathname: "/user/[id]", params: { id: item.user_id } })}
+              >
+                {item.picture ? (
+                  <Image source={{ uri: item.picture }} style={styles.userAvatar} />
+                ) : (
+                  <View style={[styles.userAvatar, { alignItems: "center", justifyContent: "center" }]}>
+                    <Ionicons name="person" size={18} color={colors.onSurface} />
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.userName}>{item.name || item.handle}</Text>
+                  {item.handle ? <Text style={styles.userHandle}>@{item.handle}</Text> : null}
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              </TouchableOpacity>
+            )}
+          />
+        )
       )}
+
+      {tab === "market" ? (
+        <TouchableOpacity
+          testID="fab-new-listing"
+          style={[styles.fab, { bottom: 88 + insets.bottom }]}
+          onPress={() => router.push("/listing/new")}
+          activeOpacity={0.9}
+        >
+          <Ionicons name="add" size={26} color={colors.onBrandPrimary} />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles: any = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.surface },
   header: {
     paddingHorizontal: spacing.xl,
@@ -186,11 +347,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceSecondary,
     paddingHorizontal: spacing.md,
   },
-  searchInput: {
-    flex: 1,
-    color: colors.onSurface,
-    fontSize: 15,
+  searchInput: { flex: 1, color: colors.onSurface, fontSize: 15 },
+  segRow: {
+    flexDirection: "row",
+    marginTop: spacing.md,
+    backgroundColor: colors.surfaceTertiary,
+    borderRadius: radius.pill,
+    padding: 4,
+    gap: 2,
   },
+  seg: { flex: 1, paddingVertical: 8, borderRadius: radius.pill, alignItems: "center" },
+  segActive: { backgroundColor: colors.brand },
+  segText: { color: colors.onSurfaceSecondary, fontSize: 13, fontWeight: "700" },
+  segTextActive: { color: colors.onBrandPrimary },
   chipsRow: {
     marginTop: spacing.md,
     gap: spacing.sm,
@@ -213,6 +382,8 @@ const styles = StyleSheet.create({
   chipText: { color: colors.onSurfaceSecondary, fontSize: 13, fontWeight: "600" },
   chipTextActive: { color: colors.onBrandPrimary },
   loader: { paddingVertical: spacing.xxl, alignItems: "center" },
+  gridContent: (b: number) => ({ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 140 + b, gap: spacing.md }),
+  listContent: (b: number) => ({ paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: 140 + b, gap: spacing.md }),
   cardTile: {
     flex: 1,
     backgroundColor: colors.surfaceSecondary,
@@ -229,10 +400,60 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceTertiary,
   },
   cardImgPlaceholder: { alignItems: "center", justifyContent: "center" },
-  cardName: {
-    color: colors.onSurface,
-    fontSize: 13,
-    fontWeight: "600",
-    marginTop: spacing.sm,
+  cardName: { color: colors.onSurface, fontSize: 13, fontWeight: "600", marginTop: spacing.sm },
+  listingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  listingImg: { width: 48, height: 68, borderRadius: 6, resizeMode: "cover", backgroundColor: colors.surfaceTertiary },
+  listingName: { color: colors.onSurface, fontSize: 15, fontWeight: "600" },
+  listingSub: { color: colors.onSurfaceSecondary, fontSize: 12, marginTop: 2 },
+  listingSeller: { color: colors.brand, fontSize: 12, marginTop: 4, fontWeight: "600" },
+  listingPrice: { color: colors.brand, fontSize: 16, fontWeight: "700" },
+  listingMarket: { color: colors.muted, fontSize: 11, textDecorationLine: "line-through", marginTop: 2 },
+  userRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  userAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceTertiary },
+  userName: { color: colors.onSurface, fontSize: 15, fontWeight: "600" },
+  userHandle: { color: colors.onSurfaceSecondary, fontSize: 12, marginTop: 2 },
+  primaryBtn: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.brand,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radius.pill,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  primaryBtnText: { color: colors.onBrandPrimary, fontWeight: "700" },
+  fab: {
+    position: "absolute",
+    right: spacing.xl,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.brand,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: colors.brand,
+    shadowOpacity: 0.5,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
   },
 });

@@ -122,6 +122,62 @@ export const setShare = (enabled: boolean) =>
 export const getPublicCollection = (share_id: string) =>
   req<any>(`/api/public/collection/${share_id}`, { auth: false });
 
+// Social — profile / follow
+export const updateProfile = (b: {
+  handle?: string;
+  bio?: string;
+  pinned_card_ids?: string[];
+}) => req<any>("/api/profile", { method: "PATCH", body: JSON.stringify(b) });
+export const searchUsers = (q: string) =>
+  req<{ users: any[] }>(`/api/users/search?q=${encodeURIComponent(q)}`, { auth: false });
+export const getUser = (handleOrId: string) =>
+  req<any>(`/api/users/${encodeURIComponent(handleOrId)}`, { auth: false });
+export const follow = (user_id: string) =>
+  req<any>(`/api/follow/${user_id}`, { method: "POST" });
+export const unfollow = (user_id: string) =>
+  req<any>(`/api/follow/${user_id}`, { method: "DELETE" });
+export const followStatus = (user_id: string) =>
+  req<{ following: boolean }>(`/api/follow/status/${user_id}`);
+export const getUserListings = (user_id: string) =>
+  req<{ listings: any[] }>(`/api/users/${user_id}/listings`, { auth: false });
+
+// Marketplace
+export const listMarket = (params: {
+  q?: string;
+  max_price?: number;
+  min_price?: number;
+  condition?: string;
+} = {}) => {
+  const p = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v != null && v !== "") p.set(k, String(v));
+  });
+  return req<{ listings: any[] }>(`/api/listings?${p.toString()}`, { auth: false });
+};
+export const getMyListings = () => req<{ listings: any[] }>("/api/listings/mine");
+export const getListing = (id: string) =>
+  req<any>(`/api/listings/${id}`, { auth: false });
+export const createListing = (b: any) =>
+  req<any>("/api/listings", { method: "POST", body: JSON.stringify(b) });
+export const patchListing = (id: string, b: any) =>
+  req<any>(`/api/listings/${id}`, { method: "PATCH", body: JSON.stringify(b) });
+export const deleteListing = (id: string) =>
+  req<any>(`/api/listings/${id}`, { method: "DELETE" });
+
+// Messages
+export const listThreads = () => req<{ threads: any[] }>("/api/messages/threads");
+export const getUnreadCount = () => req<{ count: number }>("/api/messages/unread-count");
+export const getThread = (other: string) =>
+  req<{ messages: any[]; other: any }>(`/api/messages/${other}`);
+export const sendMessage = (b: {
+  to_user_id: string;
+  text: string;
+  listing_id?: string;
+}) => req<any>("/api/messages", { method: "POST", body: JSON.stringify(b) });
+
+// Feed
+export const getFeed = (limit = 30) => req<{ items: any[] }>(`/api/feed?limit=${limit}`);
+
 // Alerts
 export const getAlerts = () => req<any>("/api/alerts");
 export const createAlert = (b: any) =>

@@ -1,0 +1,299 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Image,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLocalSearchParams, useRouter } from "expo-router";
+
+import { colors, spacing, radius } from "@/src/theme";
+import { type as typography } from "@/src/theme/type";
+import * as api from "@/src/api/client";
+import { useCurrency } from "@/src/context/CurrencyContext";
+import { useAuth } from "@/src/context/AuthContext";
+
+export default function ListingDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { format } = useCurrency();
+  const { user: me } = useAuth();
+  const [l, setL] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      setL(await api.getListing(String(id)));
+    } catch {}
+    setLoading(false);
+  }, [id]);
+
+  useEffect(() => { load(); }, [load]);
+
+  if (loading || !l) {
+    return <View style={styles.center}><ActivityIndicator color={colors.brand} /></View>;
+  }
+
+  const isMe = me?.user_id === l.seller_id;
+  const marketPrice = l.card?.market_price;
+  const diff = marketPrice ? ((l.price - marketPrice) / marketPrice) * 100 : null;
+  const diffColor = diff != null ? (diff <= 0 ? colors.success : colors.error) : colors.muted;
+
+  const remove = () =>
+    Alert.alert("Delete listing", "Remove this listing?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          try { await api.deleteListing(l.listing_id); router.back(); } catch {}
+        },
+      },
+    ]);
+
+  return (
+    <View style={styles.container} testID="listing-detail-screen">
+      <ScrollView contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}>
+        <SafeAreaView edges={["top"]}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
+              <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
+            </TouchableOpacity>
+            {isMe ? (
+              <TouchableOpacity testID="delete-listing" onPress={remove} style={styles.iconBtn}>
+                <Ionicons name="trash-outline" size={20} color={colors.error} />
+              </TouchableOpacity>
+            ) : <View style={{ width: 40 }} />}
+          </View>
+        </SafeAreaView>
+
+        <View style={styles.heroWrap}>
+          {l.card?.image ? (
+            <Image source={{ uri: l.card.image }} style={styles.heroImg} />
+          ) : (
+            <View style={[styles.heroImg, { backgroundColor: colors.surfaceSecondary }]} />
+          )}
+        </View>
+
+        <View style={{ paddingHorizontal: spacing.xl, gap: spacing.md, marginTop: spacing.lg }}>
+          <Text style={styles.setLabel}>{l.card?.set_name}</Text>
+          <Text style={[styles.name, { fontFamily: typography.displayFamily }]}>{l.card?.name}</Text>
+
+          <View style={styles.priceCard}>
+            <View>
+              <Text style={styles.priceLabel}>Asking price</Text>
+              <Text style={[styles.price, { fontFamily: typography.displayFamily }]}>
+                {format(l.price)}
+              </Text>
+              {marketPrice ? (
+                <Text style={styles.marketMeta}>
+                  Market: {format(marketPrice)}
+                  {diff != null ? (
+                    <Text style={{ color: diffColor, fontWeight: "700" }}>
+                      {"  "}({diff >= 0 ? "+" : ""}{diff.toFixed(1)}%)
+                    </Text>
+                  ) : null}
+                </Text>
+              ) : null}
+            </View>
+            <View style={styles.conditionPill}>
+              <Text style={styles.conditionText}>{l.condition}</Text>
+            </View>
+          </View>
+
+          {l.quantity > 1 ? (
+            <MetaRow icon="layers-outline" label="Quantity" value={`${l.quantity} available`} />
+          ) : null}
+          {l.shipping_note ? (
+            <MetaRow icon="cube-outline" label="Shipping" value={l.shipping_note} />
+          ) : null}
+          {l.description ? (
+            <MetaRow icon="document-text-outline" label="Description" value={l.description} />
+          ) : null}
+
+          {/* Seller */}
+          <TouchableOpacity
+            testID="listing-seller"
+            style={styles.sellerCard}
+            onPress={() => router.push({ pathname: "/user/[id]", params: { id: l.seller_id } })}
+          >
+            {l.seller?.picture ? (
+              <Image source={{ uri: l.seller.picture }} style={styles.sellerAvatar} />
+            ) : (
+              <View style={[styles.sellerAvatar, { alignItems: "center", justifyContent: "center" }]}>
+                <Ionicons name="person" size={18} color={colors.onSurface} />
+              </View>
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.sellerLabel}>Seller</Text>
+              <Text style={styles.sellerName}>
+                {l.seller?.handle ? `@${l.seller.handle}` : l.seller?.name || "Trainer"}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+
+      {!isMe ? (
+        <SafeAreaView edges={["bottom"]} style={styles.footer}>
+          <TouchableOpacity
+            testID="listing-message-btn"
+            style={styles.primaryBtn}
+            onPress={() =>
+              router.push({
+                pathname: "/thread/[id]",
+                params: {
+                  id: l.seller_id,
+                  seed: `Hi! Is this ${l.card?.name} still available for ${format(l.price)}?`,
+                  listingId: l.listing_id,
+                },
+              })
+            }
+          >
+            <Ionicons name="chatbubbles" size={18} color={colors.onBrandPrimary} />
+            <Text style={styles.primaryBtnText}>Message seller</Text>
+          </TouchableOpacity>
+        </SafeAreaView>
+      ) : null}
+    </View>
+  );
+}
+
+function MetaRow({ icon, label, value }: { icon: any; label: string; value: string }) {
+  return (
+    <View style={styles.metaRow}>
+      <Ionicons name={icon} size={16} color={colors.brand} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.metaLabel}>{label}</Text>
+        <Text style={styles.metaValue}>{value}</Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.surface },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  iconBtn: {
+    width: 40, height: 40, borderRadius: 20,
+    alignItems: "center", justifyContent: "center",
+    backgroundColor: colors.surfaceSecondary,
+  },
+  heroWrap: {
+    height: 340,
+    backgroundColor: colors.surfaceSecondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroImg: {
+    width: 240,
+    height: 320,
+    resizeMode: "contain",
+    borderRadius: radius.md,
+  },
+  setLabel: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 12,
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    fontWeight: "600",
+  },
+  name: { color: colors.onSurface, fontSize: 26, fontWeight: "700" },
+  priceCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: spacing.lg,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  priceLabel: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 11,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    fontWeight: "600",
+  },
+  price: { color: colors.brand, fontSize: 30, fontWeight: "700", marginTop: 4 },
+  marketMeta: { color: colors.muted, fontSize: 12, marginTop: 4 },
+  conditionPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandTertiary,
+  },
+  conditionText: { color: colors.brand, fontWeight: "700", fontSize: 14 },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  metaLabel: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 11,
+    letterSpacing: 1,
+    textTransform: "uppercase",
+    fontWeight: "600",
+  },
+  metaValue: { color: colors.onSurface, fontSize: 14, marginTop: 2, lineHeight: 20 },
+  sellerCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginTop: spacing.sm,
+  },
+  sellerAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceTertiary },
+  sellerLabel: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 11,
+    letterSpacing: 1,
+    textTransform: "uppercase",
+    fontWeight: "600",
+  },
+  sellerName: { color: colors.onSurface, fontSize: 15, fontWeight: "700", marginTop: 2 },
+  footer: {
+    position: "absolute",
+    left: 0, right: 0, bottom: 0,
+    padding: spacing.lg,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  primaryBtn: {
+    backgroundColor: colors.brand,
+    height: 52,
+    borderRadius: radius.md,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+  },
+  primaryBtnText: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 15 },
+});

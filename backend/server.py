@@ -65,6 +65,29 @@ class RegisterPushBody(BaseModel):
     device_token: str
 
 
+# --- Social / marketplace ---
+class UpdateProfileBody(BaseModel):
+    handle: Optional[str] = None
+    bio: Optional[str] = None
+    pinned_card_ids: Optional[List[str]] = None
+
+
+class ListingBody(BaseModel):
+    card_id: str
+    condition: str = "NM"
+    price: float
+    currency: str = "EUR"
+    quantity: int = 1
+    shipping_note: Optional[str] = None
+    description: Optional[str] = None
+
+
+class MessageBody(BaseModel):
+    to_user_id: str
+    text: str
+    listing_id: Optional[str] = None
+
+
 class CardSnapshot(BaseModel):
     """Trimmed card representation stored in collection/wishlist."""
     card_id: str
@@ -812,6 +835,372 @@ async def record_prices_and_check_alerts():
 scheduler = AsyncIOScheduler(timezone="UTC")
 
 
+# ==========================
+# Social — profile, follow, feed
+# ==========================
+HANDLE_RE = None
+import re as _re
+HANDLE_RE = _re.compile(r"^[a-zA-Z0-9_]{3,20}$")
+
+
+def _public_user(u: dict) -> dict:
+    return {
+        "user_id": u.get("user_id"),
+        "handle": u.get("handle"),
+        "name": u.get("name"),
+        "picture": u.get("picture"),
+        "bio": u.get("bio"),
+        "pinned_card_ids": u.get("pinned_card_ids") or [],
+    }
+
+
+@api.patch("/profile")
+async def update_profile(body: UpdateProfileBody, user: dict = Depends(get_current_user)):
+    updates: dict = {}
+    if body.handle is not None:
+        h = body.handle.strip().lower()
+        if not HANDLE_RE.match(h):
+            raise HTTPException(status_code=400, detail="Handle must be 3-20 chars, letters/numbers/_ only")
+        existing = await db.users.find_one({"handle": h, "user_id": {"$ne": user["user_id"]}}, {"_id": 0})
+        if existing:
+            raise HTTPException(status_code=409, detail="Handle already taken")
+        updates["handle"] = h
+    if body.bio is not None:
+        updates["bio"] = body.bio[:280]
+    if body.pinned_card_ids is not None:
+        updates["pinned_card_ids"] = body.pinned_card_ids[:3]
+    if updates:
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": updates})
+    u = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    return {"user": _public_user(u or {})}
+
+
+@api.get("/users/search")
+async def users_search(q: str = "", limit: int = 20):
+    q = (q or "").strip()
+    if len(q) < 2:
+        return {"users": []}
+    docs = await db.users.find(
+        {
+            "$or": [
+                {"handle": {"$regex": f"^{_re.escape(q.lower())}"}},
+                {"name": {"$regex": _re.escape(q), "$options": "i"}},
+            ]
+        },
+        {"_id": 0},
+    ).limit(limit).to_list(limit)
+    return {"users": [_public_user(d) for d in docs]}
+
+
+@api.get("/users/{handle_or_id}")
+async def get_user(handle_or_id: str):
+    u = await db.users.find_one(
+        {"$or": [{"handle": handle_or_id.lower()}, {"user_id": handle_or_id}]}, {"_id": 0}
+    )
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    # counts
+    followers = await db.follows.count_documents({"followee_id": u["user_id"]})
+    following = await db.follows.count_documents({"follower_id": u["user_id"]})
+    listings = await db.listings.count_documents({"seller_id": u["user_id"], "status": "active"})
+    # collection stats (public)
+    items = await db.collection.find({"user_id": u["user_id"]}, {"_id": 0}).to_list(2000)
+    enriched = await _enrich_items(items)
+    total_value = sum((i.get("current_price") or 0) * i.get("quantity", 1) for i in enriched)
+    count = sum(i.get("quantity", 1) for i in enriched)
+    # pinned cards enriched
+    pinned = []
+    for cid in (u.get("pinned_card_ids") or [])[:3]:
+        c = await _fetch_card(cid)
+        if c:
+            slim = _slim_card(c)
+            pinned.append({
+                "card_id": slim["card_id"],
+                "name": slim["name"],
+                "image": slim["image_low"],
+                "price": slim["price"],
+            })
+    return {
+        **_public_user(u),
+        "followers": followers,
+        "following": following,
+        "listings_count": listings,
+        "portfolio_value": round(total_value, 2),
+        "portfolio_count": count,
+        "pinned": pinned,
+    }
+
+
+@api.post("/follow/{user_id}")
+async def follow(user_id: str, user: dict = Depends(get_current_user)):
+    if user_id == user["user_id"]:
+        raise HTTPException(status_code=400, detail="Cannot follow yourself")
+    target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    await db.follows.update_one(
+        {"follower_id": user["user_id"], "followee_id": user_id},
+        {"$setOnInsert": {"created_at": datetime.now(timezone.utc)}},
+        upsert=True,
+    )
+    return {"status": "ok", "following": True}
+
+
+@api.delete("/follow/{user_id}")
+async def unfollow(user_id: str, user: dict = Depends(get_current_user)):
+    await db.follows.delete_one({"follower_id": user["user_id"], "followee_id": user_id})
+    return {"status": "ok", "following": False}
+
+
+@api.get("/follow/status/{user_id}")
+async def follow_status(user_id: str, user: dict = Depends(get_current_user)):
+    doc = await db.follows.find_one({"follower_id": user["user_id"], "followee_id": user_id})
+    return {"following": bool(doc)}
+
+
+@api.get("/users/{user_id}/listings")
+async def user_listings(user_id: str):
+    listings = await db.listings.find(
+        {"seller_id": user_id, "status": "active"}, {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    return {"listings": await _enrich_listings(listings)}
+
+
+async def _enrich_listings(listings: list) -> list:
+    out = []
+    for l in listings:
+        c = await _fetch_card(l["card_id"])
+        if c:
+            slim = _slim_card(c)
+            l["card"] = {
+                "card_id": slim["card_id"],
+                "name": slim["name"],
+                "image": slim["image_low"],
+                "set_name": slim["set_name"],
+                "market_price": slim["price"],
+            }
+        seller = await db.users.find_one({"user_id": l["seller_id"]}, {"_id": 0})
+        if seller:
+            l["seller"] = _public_user(seller)
+        out.append(l)
+    return out
+
+
+# ==========================
+# Marketplace listings
+# ==========================
+@api.get("/listings")
+async def listings_index(
+    q: Optional[str] = None,
+    max_price: Optional[float] = None,
+    min_price: Optional[float] = None,
+    condition: Optional[str] = None,
+    limit: int = 40,
+):
+    filt: dict = {"status": "active"}
+    if condition:
+        filt["condition"] = condition
+    price_filt: dict = {}
+    if min_price is not None:
+        price_filt["$gte"] = min_price
+    if max_price is not None:
+        price_filt["$lte"] = max_price
+    if price_filt:
+        filt["price"] = price_filt
+    docs = await db.listings.find(filt, {"_id": 0}).sort("created_at", -1).to_list(limit * 2)
+    enriched = await _enrich_listings(docs)
+    if q:
+        qs = q.lower()
+        enriched = [
+            l for l in enriched
+            if qs in ((l.get("card") or {}).get("name") or "").lower()
+            or qs in ((l.get("card") or {}).get("set_name") or "").lower()
+        ]
+    return {"listings": enriched[:limit]}
+
+
+@api.post("/listings")
+async def create_listing(body: ListingBody, user: dict = Depends(get_current_user)):
+    card = await _fetch_card(body.card_id)
+    if not card:
+        raise HTTPException(status_code=404, detail="Card not found")
+    listing_id = f"ls_{uuid.uuid4().hex[:12]}"
+    doc = {
+        "listing_id": listing_id,
+        "seller_id": user["user_id"],
+        "card_id": body.card_id,
+        "condition": body.condition,
+        "price": round(body.price, 2),
+        "currency": body.currency.upper(),
+        "quantity": body.quantity,
+        "shipping_note": body.shipping_note,
+        "description": body.description,
+        "status": "active",
+        "created_at": datetime.now(timezone.utc),
+    }
+    await db.listings.insert_one(doc)
+    doc.pop("_id", None)
+    return {"status": "ok", "listing": doc}
+
+
+@api.get("/listings/mine")
+async def my_listings(user: dict = Depends(get_current_user)):
+    docs = await db.listings.find({"seller_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return {"listings": await _enrich_listings(docs)}
+
+
+@api.get("/listings/{listing_id}")
+async def get_listing(listing_id: str):
+    l = await db.listings.find_one({"listing_id": listing_id}, {"_id": 0})
+    if not l:
+        raise HTTPException(status_code=404, detail="Not found")
+    return (await _enrich_listings([l]))[0]
+
+
+@api.patch("/listings/{listing_id}")
+async def patch_listing(listing_id: str, body: dict, user: dict = Depends(get_current_user)):
+    allowed = {"status", "price", "shipping_note", "description", "condition", "quantity"}
+    updates = {k: v for k, v in body.items() if k in allowed}
+    if not updates:
+        return {"status": "noop"}
+    res = await db.listings.update_one(
+        {"listing_id": listing_id, "seller_id": user["user_id"]}, {"$set": updates}
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Not found")
+    return {"status": "ok"}
+
+
+@api.delete("/listings/{listing_id}")
+async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)):
+    res = await db.listings.delete_one({"listing_id": listing_id, "seller_id": user["user_id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Not found")
+    return {"status": "ok"}
+
+
+# ==========================
+# Messages (DM)
+# ==========================
+def _thread_key(a: str, b: str) -> str:
+    return "|".join(sorted([a, b]))
+
+
+@api.get("/messages/threads")
+async def list_threads(user: dict = Depends(get_current_user)):
+    # aggregate: last message per thread involving this user
+    uid = user["user_id"]
+    threads: dict = {}
+    async for m in db.messages.find(
+        {"$or": [{"from_id": uid}, {"to_id": uid}]}, {"_id": 0}
+    ).sort("created_at", -1):
+        other = m["to_id"] if m["from_id"] == uid else m["from_id"]
+        key = other
+        if key in threads:
+            threads[key]["unread"] += 1 if (m["to_id"] == uid and not m.get("read")) else 0
+            continue
+        threads[key] = {
+            "other_user_id": other,
+            "last_message": m["text"],
+            "last_at": m["created_at"],
+            "unread": 1 if (m["to_id"] == uid and not m.get("read")) else 0,
+        }
+    # attach other user info
+    out = []
+    for t in threads.values():
+        u = await db.users.find_one({"user_id": t["other_user_id"]}, {"_id": 0})
+        t["other"] = _public_user(u or {})
+        out.append(t)
+    out.sort(key=lambda t: t["last_at"], reverse=True)
+    return {"threads": out}
+
+
+@api.get("/messages/unread-count")
+async def unread_count(user: dict = Depends(get_current_user)):
+    c = await db.messages.count_documents(
+        {"to_id": user["user_id"], "read": {"$ne": True}}
+    )
+    return {"count": c}
+
+
+@api.get("/messages/{other_user_id}")
+async def get_thread(other_user_id: str, user: dict = Depends(get_current_user)):
+    uid = user["user_id"]
+    msgs = await db.messages.find(
+        {
+            "$or": [
+                {"from_id": uid, "to_id": other_user_id},
+                {"from_id": other_user_id, "to_id": uid},
+            ]
+        },
+        {"_id": 0},
+    ).sort("created_at", 1).to_list(500)
+    # mark other's messages as read
+    await db.messages.update_many(
+        {"from_id": other_user_id, "to_id": uid, "read": {"$ne": True}},
+        {"$set": {"read": True, "read_at": datetime.now(timezone.utc)}},
+    )
+    other = await db.users.find_one({"user_id": other_user_id}, {"_id": 0})
+    return {"messages": msgs, "other": _public_user(other or {})}
+
+
+@api.post("/messages")
+async def send_message(body: MessageBody, user: dict = Depends(get_current_user)):
+    if body.to_user_id == user["user_id"]:
+        raise HTTPException(status_code=400, detail="Cannot message yourself")
+    target = await db.users.find_one({"user_id": body.to_user_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    msg_id = f"msg_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    doc = {
+        "msg_id": msg_id,
+        "from_id": user["user_id"],
+        "to_id": body.to_user_id,
+        "thread_key": _thread_key(user["user_id"], body.to_user_id),
+        "text": body.text[:1000],
+        "listing_id": body.listing_id,
+        "read": False,
+        "created_at": now,
+    }
+    await db.messages.insert_one(doc)
+    doc.pop("_id", None)
+
+    # push notification (fire-and-forget)
+    await send_push(
+        recipients=[body.to_user_id],
+        data={
+            "title": f"New message from {user.get('name') or 'PokeVault user'}",
+            "message": body.text[:120],
+            "action_url": f"/thread/{user['user_id']}",
+        },
+        idempotency_key=msg_id,
+    )
+    return {"status": "ok", "message": doc}
+
+
+# ==========================
+# Feed
+# ==========================
+@api.get("/feed")
+async def social_feed(limit: int = 40, user: dict = Depends(get_current_user)):
+    follows = await db.follows.find({"follower_id": user["user_id"]}, {"_id": 0}).to_list(500)
+    followee_ids = [f["followee_id"] for f in follows]
+    if not followee_ids:
+        # bootstrap: show newest listings globally so feed is never empty
+        listings = await db.listings.find({"status": "active"}, {"_id": 0}).sort("created_at", -1).to_list(limit)
+        return {"items": [{"type": "listing", "listing": l, "created_at": l["created_at"]} for l in await _enrich_listings(listings)]}
+    listings = await db.listings.find(
+        {"seller_id": {"$in": followee_ids}, "status": "active"}, {"_id": 0}
+    ).sort("created_at", -1).to_list(limit)
+    return {
+        "items": [
+            {"type": "listing", "listing": l, "created_at": l["created_at"]}
+            for l in await _enrich_listings(listings)
+        ]
+    }
+
+
 @app.on_event("startup")
 async def _startup():
     await db.users.create_index("email", unique=True)
@@ -822,6 +1211,13 @@ async def _startup():
     await db.wishlist.create_index([("user_id", 1), ("card_id", 1)])
     await db.price_history.create_index([("card_id", 1), ("ts", -1)])
     await db.alerts.create_index([("user_id", 1), ("card_id", 1)])
+    await db.follows.create_index([("follower_id", 1), ("followee_id", 1)], unique=True)
+    await db.follows.create_index("followee_id")
+    await db.listings.create_index([("seller_id", 1), ("status", 1)])
+    await db.listings.create_index([("status", 1), ("created_at", -1)])
+    await db.messages.create_index([("thread_key", 1), ("created_at", 1)])
+    await db.messages.create_index([("to_id", 1), ("read", 1)])
+    await db.users.create_index("handle", unique=True, sparse=True)
 
     # Daily job at 03:00 UTC
     scheduler.add_job(record_prices_and_check_alerts, "cron", hour=3, minute=0, id="daily_prices")

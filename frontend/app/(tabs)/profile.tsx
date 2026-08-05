@@ -172,6 +172,27 @@ export default function Profile() {
             onPress={() => router.push("/wishlist")}
           />
           <Row
+            icon="chatbubbles-outline"
+            title="Messages"
+            subtitle="Chat with buyers & sellers"
+            onPress={() => router.push("/messages")}
+            testID="row-messages"
+          />
+          <Row
+            icon="storefront-outline"
+            title="My listings"
+            subtitle="Cards you've listed for sale"
+            onPress={() => router.push("/my-listings")}
+            testID="row-my-listings"
+          />
+          <Row
+            icon="pencil-outline"
+            title="Edit profile"
+            subtitle="Handle, bio, featured cards"
+            onPress={() => router.push("/edit-profile")}
+            testID="row-edit-profile"
+          />
+          <Row
             icon="grid-outline"
             title="Set completion"
             subtitle="See progress per set"

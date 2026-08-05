@@ -87,17 +87,26 @@ export default function Home() {
             <Text style={styles.hello}>Hey{user?.name ? `, ${user.name.split(" ")[0]}` : ""}</Text>
             <Text style={styles.heroLabel}>Portfolio</Text>
           </View>
-          <TouchableOpacity
-            testID="header-profile-avatar"
-            onPress={() => router.push("/(tabs)/profile")}
-            style={styles.avatar}
-          >
-            {user?.picture ? (
-              <Image source={{ uri: user.picture }} style={styles.avatarImg} />
-            ) : (
-              <Ionicons name="person" size={18} color={colors.onSurface} />
-            )}
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", gap: spacing.sm }}>
+            <TouchableOpacity
+              testID="header-messages"
+              onPress={() => router.push("/messages")}
+              style={styles.avatar}
+            >
+              <Ionicons name="chatbubbles-outline" size={20} color={colors.onSurface} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="header-profile-avatar"
+              onPress={() => router.push("/(tabs)/profile")}
+              style={styles.avatar}
+            >
+              {user?.picture ? (
+                <Image source={{ uri: user.picture }} style={styles.avatarImg} />
+              ) : (
+                <Ionicons name="person" size={18} color={colors.onSurface} />
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
       </SafeAreaView>
 
