@@ -1,0 +1,44 @@
+{
+  "summary": "V4 backend testing complete. All 82 tests pass (65 pre-existing regression + 17 new for v4 features) via `python -m pytest tests/` under the enforced `-n 2 --dist loadscope` config, verified stable across 2 consecutive full-suite runs. New file /app/backend/tests/test_pokevault_v4_features.py covers: (A) Deals: public no-auth returns 200 with correctly shaped `{deals:[...]}` array; every deal has required fields, `diff_pct<=-8`, `trend>=1.0`, positive `current`/`trend`; deals are sorted ascending by `diff_pct` (biggest discount first); requesting with no Authorization header still returns 200. (B) Trades: create returns `given_value=400, received_value=300, net_value=-100` for the spec fixture (Peter/base1-4/base1-2); GET returns the created trade at index 0 with matching `trade_id`; first DELETE returns 200, second returns 404; unauth GET and POST both return 401. (C) QR Share: POST enable returns `{enabled:true, share_id:<10-char hex>}`; calling twice is idempotent (same share_id); GET returns same share_id; PUBLIC /api/public/collection/{share_id} returns `{owner, total_value, count, items:[...]}` with correct item shape (`card_id, name, image, set_name, quantity, condition, current_price`) and includes the seeded collection card; bogus share_id returns 404; POST enabled=false returns `{enabled:false}` and the previously-valid share_id 404s afterward; GET and POST require auth (401). (D) Grading: reference Charizard PNG downloaded from tcgdex, base64-encoded once per test class; POST `/api/grading/estimate` (with card_id) returns 200 with `estimate.overall` in [1,10], `centering/corners/edges/surface/confidence` present, `market_price_raw>0`, `graded_value_estimate>0`, and `graded_value_estimate` within ±5% of `market_price_raw * mult[round(overall)]`; POST without card_id returns 200 with `market_price_raw=null` and `graded_value_estimate=null`; POST without auth returns 401. Grading network call has a built-in 1-retry wrapper for Gemini transient errors per spec. Bug fix verified implicitly: v4 tests exercise all new endpoints and the /card/[id] frontend fix does not require backend testing.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "cross-test isolation on price_history", "issue": "`price_history` is a globally shared collection (not per-user). The v3 snapshot test asserts `count==1` for card base1-4 after a single GET, but adding any test in another worker that touches base1-4's price (via POST /api/collection or GET /api/cards/base1-4) causes a race under `-n 2 --dist loadscope`. Worked around here by using base1-2 in the v4 share test. Recommend: v3 snapshot test should filter by a session-scoped timestamp window, or v3/v4 should be pinned to the same loadscope group."},
+      {"endpoint": "GET /api/rates (carried from iteration_3)", "issue": "Still returning stub. Not in scope for this iteration but flagged again for main agent."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pokevault_v4_features.py",
+    "/app/backend/tests/test_pokevault_v3_features.py",
+    "/app/backend/tests/test_pokevault_api.py",
+    "/app/backend/tests/test_scan_matching.py",
+    "/app/backend/tests/conftest.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "No blocking issues. All v4 endpoints (POST /api/grading/estimate, GET /api/deals, POST|GET|DELETE /api/trades, POST|GET /api/share, GET /api/public/collection/{share_id}) verified against spec.",
+    "(Carry-over from iteration_3) Consider fixing /api/rates upstream URL — still returning hardcoded stub.",
+    "(Optional) Improve price_history test isolation by adding a per-test time-window filter or per-card cleanup in the v3 snapshot test to prevent flakiness when more tests are added."
+  ],
+  "critical_code_review_comments": [
+    "server.py:1043-1054 — POST /api/share with enabled=false always returns 200 with `{enabled:false}` even if there was no existing share for the user; consistent, but note the endpoint has no `share_id` field in that response, which frontend should handle.",
+    "server.py:1063-1088 — /api/public/collection is fully public and dumps the owner's `name` + `picture` plus every card's price. Fine for MVP; consider a privacy toggle on `owner.picture` if needed.",
+    "server.py:938-977 — /api/deals sequentially calls tcgdex_client.get for ~200 cards (asyncio.gather covers it, but per-call timeout is 15s upstream). First cold call took ~23s in testing; consider adding a short in-process cache to avoid TCGdex ConnectTimeout under load.",
+    "server.py:815 & 832 — @app.on_event startup/shutdown still deprecated (previously flagged)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_pokevault_v4_features.py (created)"
+  ],
+  "success_rate": {"backend": "100% (82/82 pytest, ran twice)", "frontend": "N/A (not tested — request was backend-only)"},
+  "seed_data_creation": "All seeding via existing per-xdist-worker fixture in conftest.py (user_test_{gw}, session token test-tok-{gw}). Per-class teardown fixtures clean trades and shares collections. TestShare.test_public_collection_view seeds one collection entry (base1-2) via the real POST /api/collection endpoint and cleans it up in teardown. Grading test class downloads reference Charizard PNG once and base64-encodes it in memory (no persistence).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Full suite: 82 tests across 4 files in /app/backend/tests/. Run: `cd /app/backend && python -m pytest tests/ --tb=short`. Parallelism enforced as -n 2 --dist loadscope. IMPORTANT: `price_history` is a GLOBAL collection — new tests that view/add card base1-4 will collide with v3's snapshot dedupe assertion. Use different cards (base1-2, base3-15, etc.) in new tests. Grading tests use real Gemini 3 Flash (~5-8s per call) — do NOT mock. Deals test can take ~25s on cold start due to sequential TCGdex fetches for 200 cards.",
+  "rca_of_issue": "N/A — no blocking bugs found this iteration. One transient full-suite flake was observed during initial run and traced to cross-worker `price_history` contention on card base1-4 between v3 snapshot test and my new v4 share test. Fixed by switching the v4 share test to use base1-2 for its seeded collection entry. Verified with 2 consecutive clean full-suite runs (82/82)."
+}

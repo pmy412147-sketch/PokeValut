@@ -195,6 +195,41 @@ export default function Home() {
               </View>
             </View>
 
+            <View style={styles.quickRow}>
+              <TouchableOpacity
+                testID="quick-deals"
+                style={styles.quickBtn}
+                onPress={() => router.push("/deals")}
+              >
+                <Ionicons name="pricetags" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Deals</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="quick-grade"
+                style={styles.quickBtn}
+                onPress={() => router.push("/grade")}
+              >
+                <Ionicons name="ribbon" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Grade</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="quick-trades"
+                style={styles.quickBtn}
+                onPress={() => router.push("/trades")}
+              >
+                <Ionicons name="swap-horizontal" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Trades</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="quick-share"
+                style={styles.quickBtn}
+                onPress={() => router.push("/share")}
+              >
+                <Ionicons name="qr-code" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Share</Text>
+              </TouchableOpacity>
+            </View>
+
             {data.movers?.length > 0 ? (
               <View style={{ marginTop: spacing.xl }}>
                 <View style={styles.sectionHeader}>
@@ -350,6 +385,29 @@ const styles = StyleSheet.create({
   sectionHeader: {
     paddingHorizontal: spacing.xl,
     marginBottom: spacing.md,
+  },
+  quickRow: {
+    flexDirection: "row",
+    marginTop: spacing.md,
+    marginHorizontal: spacing.xl,
+    gap: spacing.sm,
+  },
+  quickBtn: {
+    flex: 1,
+    height: 68,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  quickText: {
+    color: colors.onSurface,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.4,
   },
   sectionTitle: { color: colors.onSurface, fontSize: 18, fontWeight: "700" },
   moversRow: { paddingHorizontal: spacing.xl, gap: spacing.md },

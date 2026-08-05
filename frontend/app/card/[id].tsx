@@ -69,9 +69,18 @@ export default function CardDetail() {
   }, [card, condition]);
 
   const historyPoints = useMemo(
-    () => (card?.history || []).map((h: any) => ({ value: h.price })),
-    [card],
+    () => history.map((h) => ({ value: h.value })),
+    [history],
   );
+
+  const priceChange = useMemo(() => {
+    if (history.length < 2) return null;
+    const first = history[0].value;
+    const last = history[history.length - 1].value;
+    if (!first) return null;
+    const pct = ((last - first) / first) * 100;
+    return { abs: last - first, pct };
+  }, [history]);
 
   const addToCollection = async () => {
     if (!card) return;

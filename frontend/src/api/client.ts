@@ -94,6 +94,34 @@ export const getCollectionSets = () => req<any>("/api/collection/sets");
 export const exportCollection = () =>
   req<{ filename: string; csv: string; count: number }>("/api/collection/export");
 
+// Grading estimator
+export const gradeCard = (image_base64: string, card_id?: string) =>
+  req<any>("/api/grading/estimate", {
+    method: "POST",
+    body: JSON.stringify({ image_base64, card_id }),
+  });
+
+// Deals
+export const getDeals = (limit = 20) =>
+  req<{ deals: any[] }>(`/api/deals?limit=${limit}`, { auth: false });
+
+// Trades
+export const listTrades = () => req<{ trades: any[] }>("/api/trades");
+export const createTrade = (b: any) =>
+  req<any>("/api/trades", { method: "POST", body: JSON.stringify(b) });
+export const deleteTrade = (id: string) =>
+  req<any>(`/api/trades/${id}`, { method: "DELETE" });
+
+// Share
+export const getShare = () => req<{ enabled: boolean; share_id?: string }>("/api/share");
+export const setShare = (enabled: boolean) =>
+  req<{ enabled: boolean; share_id?: string }>("/api/share", {
+    method: "POST",
+    body: JSON.stringify({ enabled }),
+  });
+export const getPublicCollection = (share_id: string) =>
+  req<any>(`/api/public/collection/${share_id}`, { auth: false });
+
 // Alerts
 export const getAlerts = () => req<any>("/api/alerts");
 export const createAlert = (b: any) =>

@@ -179,6 +179,34 @@ export default function Profile() {
             testID="row-sets"
           />
           <Row
+            icon="swap-horizontal-outline"
+            title="Trades"
+            subtitle="Log & track your card trades"
+            onPress={() => router.push("/trades")}
+            testID="row-trades"
+          />
+          <Row
+            icon="ribbon-outline"
+            title="Grade a card (AI)"
+            subtitle="Estimate PSA / BGS grade from a photo"
+            onPress={() => router.push("/grade")}
+            testID="row-grade"
+          />
+          <Row
+            icon="qr-code-outline"
+            title="Share collection"
+            subtitle="Public QR code + link"
+            onPress={() => router.push("/share")}
+            testID="row-share"
+          />
+          <Row
+            icon="pricetags-outline"
+            title="Deals"
+            subtitle="Cards trading below trend"
+            onPress={() => router.push("/deals")}
+            testID="row-deals"
+          />
+          <Row
             icon="download-outline"
             title="Export collection (CSV)"
             subtitle={exporting ? "Preparing…" : "Share your card list"}
