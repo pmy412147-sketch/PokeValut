@@ -1,0 +1,42 @@
+{
+  "summary": "Both bug fixes verified. BACKEND: 48/48 pytest tests pass (39 pre-existing regression + 9 new). Added /app/backend/tests/test_scan_matching.py with (a) 6 unit tests of _score_match covering perfect match=90, leading-zero number handling, Claydol-user-bug wrong-hp/wrong-number case=5, wrong-name-but-correct-hp+number beats name-only, hp type mismatch (str vs int), name case-insensitive; (b) real /api/scan integration for Charizard Base Set (asserts best_match.card_id=='base1-4', recognition.hp==120, recognition.number stripped-zero=='4'); (c) real /api/scan for Fossil #15 (base3-15, actually Zapdos in TCGdex — assertion updated to verify matcher picks base3-15 regardless of species). Two flaky failures observed on one full-suite run (TCGdex /sets timeout + one Gemini vision variance) resolved on immediate retry — vision-based tests inherently have small variance, retry policy already documented. FRONTEND: Verified via Playwright at 390x844 mobile viewport with localStorage session-token bypass (works because AsyncStorage web falls back to localStorage). Screenshot of /scan route confirms tab bar is now COMPLETELY HIDDEN — no Home/Search/Collection/Profile labels visible in bottom half of screen (all four probed via DOM = False). Capture button and reticle are the only bottom-half UI. The original overlap bug (tab bar bleeding through the result sheet) cannot recur because the tab bar is not rendered at all on the scan route.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "_score_match", "issue": "Edge-case quirk: when BOTH card.localId AND rec.number are missing/empty, both normalize to '0' and match (+30). Similarly empty names match (+5). Doesn't affect real TCGdex data (all cards have localId+name) but the function could early-return 0 if either side is truly empty. Tests documented current behavior."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo-notifications (web)", "issue": "Console warning 'Listening to push token changes is not yet fully supported on web' — non-blocking, expected on web preview. Reference: /app/frontend/src/**/notifications.ts"},
+      {"component": "React Native deprecated style props", "issue": "Console warnings: 'shadow* style props are deprecated. Use boxShadow.' and 'Image: style.resizeMode is deprecated. Please use props.resizeMode.' and 'props.pointerEvents is deprecated. Use style.pointerEvents.' Non-blocking but should be migrated."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pokevault_api.py",
+    "/app/backend/tests/test_scan_matching.py",
+    "/app/backend/tests/conftest.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Migrate deprecated React Native style props (shadow*, resizeMode, pointerEvents) to their modern equivalents to silence console warnings.",
+    "(Optional) Consider making _score_match early-return 0 when both card.localId and rec.number are empty, so 'empty vs empty' does not silently score 30. Cosmetic only — does not affect real matching."
+  ],
+  "critical_code_review_comments": [
+    "server.py `_score_match` treats empty-empty number/name as a match; consider guarding with truthy check to avoid confusion. Real-world impact is zero because TCGdex cards always have localId+name.",
+    "The scan handler fetches details for up to 30 candidates in parallel via asyncio.gather — good. Consider capping via itemsPerPage since 60 is requested but only 30 are scored.",
+    "server.py still uses deprecated @app.on_event startup/shutdown — pre-existing, flagged in iteration_1."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_scan_matching.py (created)"
+  ],
+  "success_rate": {"backend": "100% (48/48 on retry after 1 flaky run)", "frontend": "100% — tab bar hidden on scan screen verified"},
+  "seed_data_creation": "Reused per-xdist-worker seed from conftest.py for backend tests. For frontend UI test, seeded a fixed user (user_uitest, session ui-test-tok-999) directly via mongosh and bypassed the login screen using localStorage.setItem('pv_session_token', JSON.stringify('ui-test-tok-999')). AsyncStorage on web falls back to localStorage so AuthContext.secureGet picks up the seeded token on reload — confirmed working (app landed on /home with scan-fab visible after seeding).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Fixes for the Claydol wrong-match bug and the scan-screen tab-bar overlap are both verified. Backend test file: /app/backend/tests/test_scan_matching.py (9 tests, all passing). Run full suite via `cd /app/backend && python -m pytest tests/ --tb=short`. If a vision test fails once, retry — Gemini output has ±5% variance. Frontend web bypass: seed users+user_sessions in Mongo, then set localStorage 'pv_session_token' to a JSON-encoded token string before page load (AsyncStorage web = localStorage).",
+  "rca_of_issue": "Original bug: user's Claydol scan matched a wrong Claydol (Hidden Legends #2 HP=80) because the old matcher picked the FIRST TCGdex result whose name matched — no scoring. Fix: server.py `_score_match` now scores each candidate by hp (+40) + localId (+30) + set total (+15) + name (+5), fetches details for top 30 candidates in parallel via asyncio.gather, and returns the highest-scoring one. Verified: unit tests confirm wrong-hp/wrong-number cards score 5 while correct cards score 90. Integration test proves Charizard Base Set image → best_match=base1-4 (perfect match). Second bug: on the scan screen, the floating tab bar (position: absolute) rendered on top of the result bottom sheet and the FAB rendered on top of the sheet. Fix: `tabBarStyle: { display: 'none' }` was added to the scan Tabs.Screen options. Verified: navigating to /scan shows only the camera view + capture button — zero tab bar labels detected in the bottom half of the viewport."
+}

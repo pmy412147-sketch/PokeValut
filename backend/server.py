@@ -333,15 +333,40 @@ async def get_card_history(card_id: str, days: int = 30):
 # AI Scan
 # ==========================
 SCAN_SYSTEM = """You are an expert Pokemon TCG card identifier.
-Extract identifying fields from the card image and return STRICT JSON ONLY.
+Look at the card and extract identifying fields. Return STRICT JSON ONLY (no prose, no code fences).
 Fields:
-  name: the Pokemon/card name printed on the card (as-is, no set suffix)
-  set_name: the printed set/expansion name or symbol description if visible
-  number: the collector number visible bottom-left (e.g. "4/102"), only the numerator if you see one, else null
+  name: the Pokemon/card name printed on top of the card, exactly as printed (no set suffix, no "ex"/"V"/"VMAX" unless part of the name)
+  number: the collector number as printed bottom-left, KEEP LEADING ZEROS (e.g. "047" from "047/086"), just the numerator (before the slash). null if not visible
+  total: the total printed after the slash (e.g. "086" from "047/086"), null if not visible
   hp: HP printed top-right as an integer, or null
+  set_code: any 2-4 letter set abbreviation printed bottom-left near the number (e.g. "CRI", "SVI", "TWM"). null if not visible
+  set_name: printed set name if visible, else null
   rarity: one of Common, Uncommon, Rare, Rare Holo, Ultra Rare, Secret Rare, or null
-  confidence: 0.0-1.0 how confident you are
-Return ONLY the JSON object, no prose."""
+  confidence: 0.0-1.0 how confident you are about the name AND number
+Return ONLY the JSON object."""
+
+
+def _score_match(card: dict, rec: dict) -> int:
+    """Score how well a TCGdex card matches the recognition output."""
+    score = 0
+    # hp match — strong signal
+    rec_hp = rec.get("hp")
+    if rec_hp and card.get("hp") == int(rec_hp):
+        score += 40
+    # localId match (strip leading zeros both sides)
+    rec_num = str(rec.get("number") or "").lstrip("0") or "0"
+    card_num = str(card.get("localId") or "").lstrip("0") or "0"
+    if rec_num and card_num and rec_num == card_num:
+        score += 30
+    # set total match (e.g. "086")
+    rec_total = str(rec.get("total") or "").lstrip("0")
+    card_total = str((card.get("set") or {}).get("cardCount", {}).get("official") or "").lstrip("0")
+    if rec_total and card_total and rec_total == card_total:
+        score += 15
+    # name equality (case-insensitive)
+    if (card.get("name") or "").lower() == (rec.get("name") or "").lower():
+        score += 5
+    return score
 
 
 @api.post("/scan")
@@ -394,14 +419,28 @@ async def scan_card(body: ScanBody, user: dict = Depends(get_current_user)):
     name = (parsed.get("name") or "").strip()
     matches: list = []
     if name:
-        r = await tcgdex_client.get("/cards", params={"name": f"like:{name}", "pagination:itemsPerPage": 20})
+        r = await tcgdex_client.get(
+            "/cards", params={"name": f"like:{name}", "pagination:itemsPerPage": 60}
+        )
         if r.status_code == 200:
-            for c in r.json():
+            raw = r.json()
+            # Fetch details in parallel for scoring (limit to first 30 to keep it snappy)
+            details_tasks = [_fetch_card(c["id"]) for c in raw[:30]]
+            details = await asyncio.gather(*details_tasks, return_exceptions=True)
+            scored: list = []
+            for d in details:
+                if isinstance(d, dict):
+                    scored.append((_score_match(d, parsed), d))
+            scored.sort(key=lambda t: t[0], reverse=True)
+            for _, c in scored:
                 matches.append(
                     {
                         "card_id": c.get("id"),
                         "name": c.get("name"),
                         "image": (c.get("image") + "/low.png") if c.get("image") else None,
+                        "set_name": (c.get("set") or {}).get("name"),
+                        "number": c.get("localId"),
+                        "hp": c.get("hp"),
                     }
                 )
 

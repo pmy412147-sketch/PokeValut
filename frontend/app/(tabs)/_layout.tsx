@@ -94,6 +94,7 @@ export default function TabsLayout() {
           options={{
             title: "",
             tabBarButton: () => <ScanFab />,
+            tabBarStyle: { display: "none" },
           }}
         />
         <Tabs.Screen
