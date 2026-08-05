@@ -10,6 +10,7 @@ import * as Linking from "expo-linking";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
 import { AuthProvider } from "@/src/context/AuthContext";
+import { CurrencyProvider } from "@/src/context/CurrencyContext";
 
 LogBox.ignoreAllLogs(true);
 SplashScreen.preventAutoHideAsync();
@@ -72,14 +73,16 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0C0C0C" }}>
       <SafeAreaProvider>
         <AuthProvider>
-          <StatusBar barStyle="light-content" backgroundColor="#0C0C0C" />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: "#0C0C0C" },
-              animation: "fade",
-            }}
-          />
+          <CurrencyProvider>
+            <StatusBar barStyle="light-content" backgroundColor="#0C0C0C" />
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: "#0C0C0C" },
+                animation: "fade",
+              }}
+            />
+          </CurrencyProvider>
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

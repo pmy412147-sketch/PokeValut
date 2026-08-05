@@ -11,20 +11,25 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
-import { Platform } from "react-native";
+import { Platform, Share, Alert } from "react-native";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
 
 import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import { useAuth } from "@/src/context/AuthContext";
+import { useCurrency } from "@/src/context/CurrencyContext";
 import * as api from "@/src/api/client";
 
 export default function Profile() {
   const insets = useSafeAreaInsets();
   const { user, signOut } = useAuth();
+  const { currency, setCurrency } = useCurrency();
   const router = useRouter();
   const [wishlistCount, setWishlistCount] = useState(0);
   const [alertsCount, setAlertsCount] = useState(0);
   const [pushEnabled, setPushEnabled] = useState<boolean | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -69,6 +74,28 @@ export default function Profile() {
     }
   };
 
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const res = await api.exportCollection();
+      if (Platform.OS === "web") {
+        await Share.share({ message: res.csv, title: res.filename });
+      } else {
+        const uri = FileSystem.cacheDirectory + res.filename;
+        await FileSystem.writeAsStringAsync(uri, res.csv);
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, { mimeType: "text/csv", dialogTitle: "Export collection" });
+        } else {
+          Alert.alert("Exported", `Saved to ${uri}`);
+        }
+      }
+    } catch (e: any) {
+      Alert.alert("Export failed", e?.message || "Unknown error");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <View style={styles.container} testID="profile-screen">
       <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.surface }}>
@@ -93,6 +120,25 @@ export default function Profile() {
             <Text style={styles.userEmail} numberOfLines={1}>
               {user?.email}
             </Text>
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>Currency</Text>
+          <View style={styles.ccyRow}>
+            {(["EUR", "USD", "GBP"] as const).map((c) => {
+              const active = currency === c;
+              return (
+                <TouchableOpacity
+                  key={c}
+                  testID={`currency-${c}`}
+                  onPress={() => setCurrency(c)}
+                  style={[styles.ccyBtn, active && styles.ccyBtnActive]}
+                >
+                  <Text style={[styles.ccyText, active && styles.ccyTextActive]}>{c}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
 
@@ -124,6 +170,20 @@ export default function Profile() {
             title="Wishlist"
             subtitle={`${wishlistCount} card${wishlistCount === 1 ? "" : "s"}`}
             onPress={() => router.push("/wishlist")}
+          />
+          <Row
+            icon="grid-outline"
+            title="Set completion"
+            subtitle="See progress per set"
+            onPress={() => router.push("/sets")}
+            testID="row-sets"
+          />
+          <Row
+            icon="download-outline"
+            title="Export collection (CSV)"
+            subtitle={exporting ? "Preparing…" : "Share your card list"}
+            onPress={exportCsv}
+            testID="row-export"
           />
         </View>
 
@@ -255,6 +315,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brand,
   },
   enableBtnText: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 12 },
+  ccyRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 4,
+  },
+  ccyBtn: {
+    flex: 1,
+    paddingVertical: spacing.md,
+    borderRadius: radius.sm,
+    alignItems: "center",
+  },
+  ccyBtnActive: { backgroundColor: colors.brand },
+  ccyText: { color: colors.onSurfaceSecondary, fontSize: 14, fontWeight: "700" },
+  ccyTextActive: { color: colors.onBrandPrimary },
   foot: {
     color: colors.muted,
     fontSize: 11,

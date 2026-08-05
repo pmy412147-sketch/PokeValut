@@ -43,6 +43,10 @@ push_client = httpx.AsyncClient(
     base_url=PUSH_BASE_URL, headers={"X-Push-Key": EMERGENT_PUSH_KEY}, timeout=10.0
 )
 auth_client = httpx.AsyncClient(base_url="https://demobackend.emergentagent.com", timeout=15.0)
+fx_client = httpx.AsyncClient(base_url="https://api.frankfurter.dev", timeout=10.0)
+
+# In-memory FX cache (refreshed every 6h)
+_fx_cache: dict = {"ts": None, "rates": {"EUR": 1.0, "USD": 1.08, "GBP": 0.86}}
 
 app = FastAPI(title="PokeVault API")
 api = APIRouter(prefix="/api")
@@ -227,9 +231,12 @@ def _card_prices_by_condition(card: dict, base: Optional[float]) -> dict:
 def _slim_card(card: dict) -> dict:
     """Shape a card object for the frontend."""
     base_price = _card_price_from_tcgdex(card)
+    name = card.get("name") or ""
+    set_name = (card.get("set") or {}).get("name") or ""
+    q = f"{name} {set_name}".strip().replace(" ", "+")
     return {
         "card_id": card.get("id"),
-        "name": card.get("name"),
+        "name": name,
         "image": (card.get("image") + "/high.png") if card.get("image") else None,
         "image_low": (card.get("image") + "/low.png") if card.get("image") else None,
         "hp": card.get("hp"),
@@ -239,12 +246,16 @@ def _slim_card(card: dict) -> dict:
         "category": card.get("category"),
         "illustrator": card.get("illustrator"),
         "set_id": (card.get("set") or {}).get("id"),
-        "set_name": (card.get("set") or {}).get("name"),
+        "set_name": set_name,
         "set_symbol": (card.get("set") or {}).get("symbol") + ".png" if (card.get("set") or {}).get("symbol") else None,
         "set_total": (card.get("set") or {}).get("cardCount", {}).get("total"),
         "price": base_price,
         "prices_by_condition": _card_prices_by_condition(card, base_price),
         "pricing_raw": card.get("pricing"),
+        "buy_links": {
+            "cardmarket": f"https://www.cardmarket.com/en/Pokemon/Products/Search?searchString={q}",
+            "tcgplayer": f"https://www.tcgplayer.com/search/pokemon/product?q={q}",
+        },
     }
 
 
@@ -258,6 +269,19 @@ async def _fetch_card(card_id: str) -> Optional[dict]:
 # ==========================
 # Cards / search / detail
 # ==========================
+async def _record_price(card_id: str, price: float, dedupe_day: bool = True) -> None:
+    """Store one snapshot in price_history. If dedupe_day, skip if we already recorded today."""
+    now = datetime.now(timezone.utc)
+    if dedupe_day:
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        existing = await db.price_history.find_one(
+            {"card_id": card_id, "ts": {"$gte": today_start}}, {"_id": 0}
+        )
+        if existing:
+            return
+    await db.price_history.insert_one({"card_id": card_id, "price": price, "ts": now})
+
+
 @api.get("/sets")
 async def list_sets():
     r = await tcgdex_client.get("/sets")
@@ -314,8 +338,11 @@ async def get_card(card_id: str):
     if not card:
         raise HTTPException(status_code=404, detail="Card not found")
     slim = _slim_card(card)
+    # snapshot current price so history has data even before daily cron runs
+    if slim.get("price"):
+        await _record_price(card_id, slim["price"], dedupe_day=True)
     # attach history
-    history = await db.price_history.find({"card_id": card_id}, {"_id": 0}).sort("ts", 1).to_list(90)
+    history = await db.price_history.find({"card_id": card_id}, {"_id": 0}).sort("ts", 1).to_list(200)
     slim["history"] = history
     return slim
 
@@ -325,7 +352,7 @@ async def get_card_history(card_id: str, days: int = 30):
     since = datetime.now(timezone.utc) - timedelta(days=days)
     history = await db.price_history.find(
         {"card_id": card_id, "ts": {"$gte": since}}, {"_id": 0}
-    ).sort("ts", 1).to_list(days)
+    ).sort("ts", 1).to_list(days * 5)
     return {"history": history}
 
 
@@ -517,6 +544,10 @@ async def add_to_collection(body: AddCollectionBody, user: dict = Depends(get_cu
     }
     await db.collection.insert_one(doc)
     doc.pop("_id", None)
+    # also seed the price history so the chart has an initial point
+    price = _card_price_from_tcgdex(card)
+    if price:
+        await _record_price(body.card_id, price, dedupe_day=True)
     return {"status": "ok", "entry_id": entry_id, "entry": doc}
 
 
@@ -804,12 +835,142 @@ async def _shutdown():
     await tcgdex_client.aclose()
     await push_client.aclose()
     await auth_client.aclose()
+    await fx_client.aclose()
     mongo_client.close()
 
 
 @api.get("/")
 async def root():
     return {"service": "pokevault", "ok": True}
+
+
+# ==========================
+# FX rates (base EUR from Frankfurter / ECB)
+# ==========================
+async def _get_rates() -> dict:
+    global _fx_cache
+    now = datetime.now(timezone.utc)
+    ts = _fx_cache.get("ts")
+    if ts and (now - ts).total_seconds() < 6 * 3600:
+        return _fx_cache["rates"]
+    try:
+        r = await fx_client.get("/latest", params={"base": "EUR", "symbols": "USD,GBP"})
+        if r.status_code == 200:
+            data = r.json()
+            rates = {"EUR": 1.0, **{k: float(v) for k, v in (data.get("rates") or {}).items()}}
+            _fx_cache = {"ts": now, "rates": rates}
+    except Exception as e:
+        logger.warning(f"FX fetch failed: {e}")
+    return _fx_cache["rates"]
+
+
+@api.get("/rates")
+async def get_rates():
+    return {"base": "EUR", "rates": await _get_rates()}
+
+
+# ==========================
+# Collection CSV export + Set completion
+# ==========================
+@api.get("/collection/export")
+async def export_collection_csv(user: dict = Depends(get_current_user)):
+    items = await db.collection.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(2000)
+    items = await _enrich_items(items)
+    lines = ["card_id,name,set_name,condition,quantity,purchase_price,current_price,value"]
+    for it in items:
+        qty = it.get("quantity", 1)
+        cur = float(it.get("current_price") or 0)
+        value = round(cur * qty, 2)
+        row = [
+            it.get("card_id", ""),
+            (it.get("name") or "").replace(",", " "),
+            (it.get("set_name") or "").replace(",", " "),
+            it.get("condition", ""),
+            str(qty),
+            f"{it.get('purchase_price') or 0:.2f}",
+            f"{cur:.2f}",
+            f"{value:.2f}",
+        ]
+        lines.append(",".join(row))
+    csv = "\n".join(lines)
+    return {"filename": "pokevault_collection.csv", "csv": csv, "count": len(items)}
+
+
+@api.get("/collection/sets")
+async def collection_by_set(user: dict = Depends(get_current_user)):
+    """Return set-completion progress based on cards the user owns."""
+    items = await db.collection.find({"user_id": user["user_id"]}, {"_id": 0, "card_id": 1}).to_list(2000)
+    if not items:
+        return {"sets": []}
+    # Group unique card_ids and derive set_id from prefix ("swsh1-25" → "swsh1")
+    unique_ids = list({i["card_id"] for i in items})
+    # Fetch each card to know its set
+    details = await asyncio.gather(*[_fetch_card(cid) for cid in unique_ids], return_exceptions=True)
+    by_set: dict = {}
+    for d in details:
+        if not isinstance(d, dict):
+            continue
+        s = d.get("set") or {}
+        sid = s.get("id")
+        if not sid:
+            continue
+        entry = by_set.setdefault(
+            sid,
+            {
+                "set_id": sid,
+                "name": s.get("name"),
+                "logo": (s.get("logo") + ".png") if s.get("logo") else None,
+                "symbol": (s.get("symbol") + ".png") if s.get("symbol") else None,
+                "total": (s.get("cardCount") or {}).get("official") or (s.get("cardCount") or {}).get("total") or 0,
+                "owned_ids": set(),
+            },
+        )
+        entry["owned_ids"].add(d.get("id"))
+    out = []
+    for e in by_set.values():
+        owned = len(e["owned_ids"])
+        total = e["total"] or 0
+        pct = (owned / total * 100) if total else 0
+        e["owned"] = owned
+        e["pct"] = round(pct, 1)
+        e.pop("owned_ids")
+        out.append(e)
+    out.sort(key=lambda s: s["pct"], reverse=True)
+    return {"sets": out}
+
+
+# ==========================
+# Portfolio history endpoint (with timeframe)
+# ==========================
+@api.get("/portfolio/history")
+async def portfolio_history(days: int = 30, user: dict = Depends(get_current_user)):
+    items = await db.collection.find(
+        {"user_id": user["user_id"]}, {"_id": 0, "card_id": 1, "quantity": 1}
+    ).to_list(2000)
+    if not items:
+        return {"series": []}
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    # For each day, sum (price × qty) using the latest observed price up to that day.
+    # Simpler: bucket every history entry into its day, then compute daily portfolio total.
+    buckets: dict = {}  # {date: {card_id: latest_price}}
+    for it in items:
+        entries = await db.price_history.find(
+            {"card_id": it["card_id"], "ts": {"$gte": since}}, {"_id": 0}
+        ).sort("ts", 1).to_list(days * 5 + 5)
+        for e in entries:
+            ts = e["ts"]
+            day_key = ts.strftime("%Y-%m-%d") if isinstance(ts, datetime) else str(ts)[:10]
+            b = buckets.setdefault(day_key, {})
+            b[it["card_id"]] = (e["price"] or 0) * it.get("quantity", 1)
+    # Build series (running: cards with no entry that day inherit last known value)
+    all_days = sorted(buckets.keys())
+    last_per_card: dict = {}
+    series = []
+    for d in all_days:
+        for cid, v in buckets[d].items():
+            last_per_card[cid] = v
+        series.append({"date": d, "value": round(sum(last_per_card.values()), 2)})
+    return {"series": series}
 
 
 @api.post("/admin/tick-prices")

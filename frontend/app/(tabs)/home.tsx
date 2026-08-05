@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -20,16 +20,21 @@ import * as api from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
 import { Sparkline } from "@/src/components/Sparkline";
 import { LoadingState, EmptyState } from "@/src/components/states";
+import { TimeframeChips, TF_DAYS, Timeframe } from "@/src/components/TimeframeChips";
+import { useCurrency } from "@/src/context/CurrencyContext";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
 export default function Home() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { format } = useCurrency();
   const router = useRouter();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [tf, setTf] = useState<Timeframe>("1M");
+  const [series, setSeries] = useState<{ value: number }[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -43,11 +48,25 @@ export default function Home() {
     }
   }, []);
 
+  const loadSeries = useCallback(async () => {
+    try {
+      const r = await api.getPortfolioHistory(TF_DAYS[tf]);
+      setSeries((r.series || []).map((s) => ({ value: s.value })));
+    } catch {
+      setSeries([]);
+    }
+  }, [tf]);
+
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load]),
+      loadSeries();
+    }, [load, loadSeries]),
   );
+
+  useEffect(() => {
+    loadSeries();
+  }, [loadSeries]);
 
   if (loading) {
     return (
@@ -124,7 +143,7 @@ export default function Home() {
                 testID="portfolio-total"
                 style={[styles.portfolioValue, { fontFamily: typography.displayFamily }]}
               >
-                €{data.total_value.toFixed(2)}
+                {format(data.total_value)}
               </Text>
               <View style={styles.gainRow}>
                 <View
@@ -143,20 +162,25 @@ export default function Home() {
                   </Text>
                 </View>
                 <Text style={styles.gainCurrency}>
-                  {gainPositive ? "+" : ""}€{data.gain.toFixed(2)} all-time
+                  {gainPositive ? "+" : ""}{format(data.gain)} all-time
                 </Text>
               </View>
-              {data.sparkline?.length > 1 ? (
-                <View style={{ marginTop: spacing.md, alignItems: "flex-end" }}>
-                  <Sparkline
-                    data={data.sparkline.map((s: any) => ({ value: s.value }))}
-                    width={SCREEN_W - spacing.xl * 2 - spacing.xl * 2}
-                    height={64}
-                  />
-                </View>
+              {series.length >= 2 ? (
+                <>
+                  <View style={{ marginTop: spacing.md, alignItems: "flex-end" }}>
+                    <Sparkline
+                      data={series}
+                      width={SCREEN_W - spacing.xl * 2 - spacing.xl * 2}
+                      height={64}
+                    />
+                  </View>
+                  <View style={{ marginTop: spacing.md, alignSelf: "flex-start" }}>
+                    <TimeframeChips value={tf} onChange={setTf} testIDPrefix="home-tf" />
+                  </View>
+                </>
               ) : (
                 <Text style={styles.hintText}>
-                  Sparkline appears once daily prices are recorded (auto every day at 3 AM UTC).
+                  Portfolio chart appears after 2+ days of price data. Prices are refreshed every day (or now, whenever you open a card).
                 </Text>
               )}
               <View style={styles.metaRow}>
@@ -166,7 +190,7 @@ export default function Home() {
                 </View>
                 <View style={styles.metaBlock}>
                   <Text style={styles.metaLabel}>Cost basis</Text>
-                  <Text style={styles.metaValue}>€{data.total_cost.toFixed(2)}</Text>
+                  <Text style={styles.metaValue}>{format(data.total_cost)}</Text>
                 </View>
               </View>
             </View>
@@ -197,7 +221,7 @@ export default function Home() {
                         {m.name}
                       </Text>
                       <View style={styles.moverPriceRow}>
-                        <Text style={styles.moverPrice}>€{Number(m.price).toFixed(2)}</Text>
+                        <Text style={styles.moverPrice}>{format(Number(m.price))}</Text>
                         <Text
                           style={{
                             color: m.change_pct >= 0 ? colors.success : colors.error,

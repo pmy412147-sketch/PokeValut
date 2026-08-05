@@ -80,6 +80,19 @@ export const deleteWishlist = (card_id: string) =>
 
 // Home
 export const getHome = () => req<any>("/api/home");
+export const getPortfolioHistory = (days = 30) =>
+  req<{ series: { date: string; value: number }[] }>(`/api/portfolio/history?days=${days}`);
+
+// Rates
+export const getRates = () =>
+  req<{ base: string; rates: Record<string, number> }>("/api/rates", { auth: false });
+
+// Set completion
+export const getCollectionSets = () => req<any>("/api/collection/sets");
+
+// Export
+export const exportCollection = () =>
+  req<{ filename: string; csv: string; count: number }>("/api/collection/export");
 
 // Alerts
 export const getAlerts = () => req<any>("/api/alerts");

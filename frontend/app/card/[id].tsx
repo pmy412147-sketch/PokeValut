@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Dimensions,
   Alert,
+  Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -20,6 +21,8 @@ import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import * as api from "@/src/api/client";
 import { Sparkline } from "@/src/components/Sparkline";
+import { TimeframeChips, TF_DAYS, Timeframe } from "@/src/components/TimeframeChips";
+import { useCurrency } from "@/src/context/CurrencyContext";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -29,11 +32,14 @@ export default function CardDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { format } = useCurrency();
   const [card, setCard] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [condition, setCondition] = useState<(typeof CONDITIONS)[number]>("NM");
   const [inWishlist, setInWishlist] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [tf, setTf] = useState<Timeframe>("1M");
+  const [history, setHistory] = useState<{ date: string; value: number }[]>([]);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -47,6 +53,14 @@ export default function CardDetail() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!id) return;
+    api
+      .getCardHistory(String(id), TF_DAYS[tf])
+      .then((r) => setHistory((r.history || []).map((h: any) => ({ date: h.ts, value: h.price }))))
+      .catch(() => setHistory([]));
+  }, [id, tf, card]);
 
   const displayPrice = useMemo(() => {
     if (!card) return null;
@@ -155,7 +169,7 @@ export default function CardDetail() {
 
           <Text style={styles.subLabel}>Market price</Text>
           <Text style={[styles.price, { fontFamily: typography.displayFamily }]}>
-            {displayPrice != null ? `€${Number(displayPrice).toFixed(2)}` : "—"}
+            {displayPrice != null ? format(Number(displayPrice)) : "—"}
           </Text>
 
           {/* Condition selector */}
@@ -175,7 +189,7 @@ export default function CardDetail() {
                 >
                   <Text style={[styles.condLabel, active && styles.condLabelActive]}>{c}</Text>
                   <Text style={[styles.condPrice, active && { color: colors.onBrandPrimary }]}>
-                    {p ? `€${p.toFixed(0)}` : "—"}
+                    {p ? format(p, { decimals: 0 }) : "—"}
                   </Text>
                 </TouchableOpacity>
               );
@@ -184,8 +198,26 @@ export default function CardDetail() {
 
           <View style={styles.chartCard}>
             <View style={styles.chartHeader}>
-              <Text style={styles.chartTitle}>Price history</Text>
-              <Text style={styles.chartSub}>{card.history?.length ?? 0} points</Text>
+              <View>
+                <Text style={styles.chartTitle}>Price history</Text>
+                {priceChange ? (
+                  <Text
+                    style={{
+                      color: priceChange.pct >= 0 ? colors.success : colors.error,
+                      fontSize: 12,
+                      fontWeight: "700",
+                      marginTop: 2,
+                    }}
+                  >
+                    {priceChange.pct >= 0 ? "+" : ""}
+                    {priceChange.pct.toFixed(2)}% ({priceChange.abs >= 0 ? "+" : ""}
+                    {format(priceChange.abs)})
+                  </Text>
+                ) : (
+                  <Text style={styles.chartSub}>{history.length} data point{history.length === 1 ? "" : "s"}</Text>
+                )}
+              </View>
+              <TimeframeChips value={tf} onChange={setTf} testIDPrefix="card-tf" />
             </View>
             {historyPoints.length >= 2 ? (
               <Sparkline
@@ -197,10 +229,29 @@ export default function CardDetail() {
               <View style={styles.chartEmpty}>
                 <Ionicons name="analytics-outline" size={24} color={colors.muted} />
                 <Text style={styles.chartEmptyText}>
-                  Chart appears after multiple daily price snapshots.
+                  Chart appears once we&apos;ve seen this card&apos;s price on more than one day.
                 </Text>
               </View>
             )}
+          </View>
+
+          <View style={styles.buyRow}>
+            <TouchableOpacity
+              testID="buy-cardmarket"
+              style={styles.buyBtn}
+              onPress={() => Linking.openURL(card.buy_links?.cardmarket)}
+            >
+              <Ionicons name="cart-outline" size={16} color={colors.onSurface} />
+              <Text style={styles.buyBtnText}>Cardmarket</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="buy-tcgplayer"
+              style={styles.buyBtn}
+              onPress={() => Linking.openURL(card.buy_links?.tcgplayer)}
+            >
+              <Ionicons name="cart-outline" size={16} color={colors.onSurface} />
+              <Text style={styles.buyBtnText}>TCGplayer</Text>
+            </TouchableOpacity>
           </View>
 
           <TouchableOpacity
@@ -226,7 +277,7 @@ export default function CardDetail() {
           ) : (
             <>
               <Ionicons name="add-circle" size={18} color={colors.onBrandPrimary} />
-              <Text style={styles.primaryCtaText}>Add {condition} to collection</Text>
+              <Text style={styles.primaryCtaText}>Add {condition} · {displayPrice != null ? format(Number(displayPrice)) : ""}</Text>
             </>
           )}
         </TouchableOpacity>
@@ -344,10 +395,28 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: spacing.sm,
+    marginBottom: spacing.md,
   },
   chartTitle: { color: colors.onSurface, fontSize: 14, fontWeight: "700" },
-  chartSub: { color: colors.onSurfaceSecondary, fontSize: 11 },
+  chartSub: { color: colors.onSurfaceSecondary, fontSize: 11, marginTop: 2 },
+  buyRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: spacing.lg,
+  },
+  buyBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+  },
+  buyBtnText: { color: colors.onSurface, fontSize: 13, fontWeight: "600" },
   chartEmpty: {
     height: 100,
     alignItems: "center",

@@ -17,10 +17,12 @@ import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import * as api from "@/src/api/client";
 import { LoadingState, EmptyState } from "@/src/components/states";
+import { useCurrency } from "@/src/context/CurrencyContext";
 
 export default function Collection() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { format } = useCurrency();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -73,7 +75,7 @@ export default function Collection() {
             <>
               <Text style={styles.subLabel}>Total value</Text>
               <Text style={[styles.total, { fontFamily: typography.displayFamily }]}>
-                €{(data?.total_value || 0).toFixed(2)}
+                {format(data?.total_value || 0)}
               </Text>
               <View style={styles.summaryRow}>
                 <Text
@@ -83,7 +85,7 @@ export default function Collection() {
                   }}
                 >
                   {gainPositive ? "+" : ""}
-                  {data.gain.toFixed(2)}€ ({data.gain_pct.toFixed(2)}%)
+                  {format(data.gain)} ({data.gain_pct.toFixed(2)}%)
                 </Text>
                 <Text style={styles.count}>· {data.count} cards</Text>
               </View>
@@ -101,6 +103,15 @@ export default function Collection() {
                     </Text>
                   </TouchableOpacity>
                 ))}
+                <View style={{ flex: 1 }} />
+                <TouchableOpacity
+                  testID="open-sets-progress"
+                  style={styles.setsBtn}
+                  onPress={() => router.push("/sets")}
+                >
+                  <Ionicons name="grid-outline" size={14} color={colors.brand} />
+                  <Text style={styles.setsBtnText}>Sets</Text>
+                </TouchableOpacity>
               </View>
             </>
           ) : null}
@@ -170,12 +181,12 @@ export default function Collection() {
                     </Text>
                     <View style={styles.rowPriceLine}>
                       <Text style={styles.rowPrice}>
-                        €{((item.current_price || 0) * (item.quantity || 1)).toFixed(2)}
+                        {format((item.current_price || 0) * (item.quantity || 1))}
                       </Text>
                       {item.purchase_price ? (
                         <Text style={[styles.rowGain, { color: gainClr }]}>
                           {gain >= 0 ? "+" : ""}
-                          €{gain.toFixed(2)}
+                          {format(gain)}
                         </Text>
                       ) : null}
                     </View>
@@ -239,7 +250,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: spacing.sm,
     marginTop: spacing.lg,
+    alignItems: "center",
   },
+  setsBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: spacing.md,
+    height: 36,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.brandTertiary,
+    backgroundColor: "rgba(69,34,2,0.4)",
+  },
+  setsBtnText: { color: colors.brand, fontSize: 12, fontWeight: "700" },
   chip: {
     height: 36,
     paddingHorizontal: spacing.md,

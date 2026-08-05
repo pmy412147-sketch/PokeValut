@@ -1,0 +1,45 @@
+{
+  "summary": "All 65 backend tests pass (48 pre-existing regression + 17 new for v3 features) via `python -m pytest tests/` with the enforced `-n 2 --dist loadscope` config. New test file /app/backend/tests/test_pokevault_v3_features.py covers: (1) /api/rates public/no-auth, correct shape, EUR=1, USD/GBP>0, second call doesn't 500; (2) buy_links on GET /api/cards/base1-4 start with the correct hosts and contain 'Charizard'; (3) price-snapshot on view creates exactly 1 price_history entry and dedupes to 1 on a same-day repeat call; (4) POST /api/collection base3-15 seeds exactly 1 price_history row; (5) /api/portfolio/history?days=7 returns >=3 daily series points with correct running-sum values (verified last day = 15*2 + 8*1 = 38.0) and days=1 filters correctly; (6) /api/collection/export returns filename==pokevault_collection.csv, count==3, csv starts with the exact header and has exactly 4 lines with 8 comma-separated fields each; (7) /api/collection/sets returns >=2 sets with correct owned dedupe (base1-4 added twice with NM+LP condition counts as owned=1, base1 total owned=2, base3 owned=1) and empty collection returns {sets:[]}; (8) auth guard on all 3 new endpoints returns 401 for no-token and bad-token. NOTE: /api/rates is currently ALWAYS returning the hardcoded fallback (EUR:1.0, USD:1.08, GBP:0.86) because the Frankfurter endpoint URL is wrong — see backend_issues.critical. Test explicitly does not fail on stub per spec, but this is a real bug the main agent should fix.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/rates", "issue": "FX rates always returns the hardcoded fallback stub (USD:1.08, GBP:0.86) — provider path is broken. server.py:46 sets base_url='https://api.frankfurter.dev' and server.py:857 calls GET '/latest?base=EUR&symbols=USD,GBP', which returns 404 ('not found'). Frankfurter.dev requires the '/v1/' path prefix: correct URL is 'https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD,GBP' (verified: returns {rates:{GBP:0.856, USD:1.151}}). Alternative: switch base_url to 'https://api.frankfurter.app' (no /v1 prefix, redirects but works). Because the try/except silently swallows all failures, the endpoint appears healthy and the 6h cache is never populated (ts stays None → cache short-circuit never triggers). Impact: users always see stale/wrong FX rates.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/rates cache", "issue": "On upstream failure, _fx_cache['ts'] is never set, so every request re-hits the (broken) upstream instead of honoring the 6h cache window. Consider setting ts even on failure to avoid tight-loop retries when the provider is down."},
+      {"endpoint": "GET /api/portfolio/history", "issue": "Series is only built for days that have >=1 price_history entry for any card. Days without observations are dropped from the response (see server.py:966-972). If a user opens the chart with no history in the window, they get []. Consider back-filling with the last known price so a 7-day chart returns 7 points. Non-blocking; tests only check ordering and last-day value."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pokevault_v3_features.py",
+    "/app/backend/tests/test_pokevault_api.py",
+    "/app/backend/tests/test_scan_matching.py",
+    "/app/backend/tests/conftest.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Fix /api/rates upstream URL: change fx_client base_url to 'https://api.frankfurter.dev/v1' (keep '/latest' path), or switch to 'https://api.frankfurter.app'. Currently every response is the hardcoded stub because /latest 404s on frankfurter.dev root.",
+    "In _get_rates, set _fx_cache['ts']=now inside the except so that failed upstream calls also honor the 6h cache window and don't slam the provider on every request.",
+    "(Optional) In /api/portfolio/history, fill missing days with the last known running total so the chart returns N points for `days=N` even on sparse history."
+  ],
+  "critical_code_review_comments": [
+    "server.py:857 — Frankfurter.dev API expects the /v1 prefix, so GET /latest returns 404 and the endpoint falls through to the stub silently.",
+    "server.py:850-864 — _get_rates catches all exceptions but never records the failure ts; combined with the 404 above, this causes an outbound HTTP request on every single /api/rates call.",
+    "server.py:815 & 832 — @app.on_event startup/shutdown are deprecated (already flagged in iteration_1/2). Migrate to FastAPI lifespan handlers.",
+    "server.py:965-972 — Portfolio history buckets only days that have observations, so a `days=7` request can return fewer than 7 points. Consider filling gaps with the last known value for smoother charts."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_pokevault_v3_features.py (created)"
+  ],
+  "success_rate": {"backend": "100% (65/65 pytest)", "frontend": "N/A (not tested — request was backend-only)"},
+  "seed_data_creation": "All seeding done via direct MongoDB inserts in per-test fixtures (see test_pokevault_v3_features.py::TestPortfolioHistory._seed, TestCsvExport._seed, TestSetCompletion._seed). Reuses the per-xdist-worker user/session pattern from conftest.py. Each test cleans its own collection/price_history rows on teardown so parallel workers don't collide.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Full suite lives in /app/backend/tests/ (65 tests total across 3 files). Run: `cd /app/backend && python -m pytest tests/ --tb=short`. Enforced parallelism is -n 2 --dist loadscope — do NOT override. The one real bug found this iteration is the FX rates upstream URL (/api/rates always returns the fallback stub). If the main agent fixes it, verify by calling /api/rates twice and asserting USD is close to a realistic value (~1.05–1.20 EUR/USD in 2026); the current stub returns exactly {USD:1.08, GBP:0.86} which is trivially identifiable.",
+  "rca_of_issue": "GET /api/rates always returns the hardcoded fallback because the Frankfurter provider URL is wrong. Reproduction: `curl -s https://api.frankfurter.dev/latest?base=EUR&symbols=USD,GBP` → `{\"status\":404,\"message\":\"not found\"}`. The correct URL is `https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD,GBP` → 200 with real rates. server.py:46 hardcodes the wrong base_url. The 404 raises inside httpx's raise_for_status path only if called; the current code checks `r.status_code == 200` and silently falls through to the stub in _fx_cache. Because ts is never set to a datetime on the failure path, every /api/rates call also re-hits the broken upstream. Mitigation: (a) change base_url to 'https://api.frankfurter.dev/v1' and keep '/latest' route, OR (b) use 'https://api.frankfurter.app' (redirects but works); (c) set _fx_cache['ts']=now in the except so cache short-circuits on repeated failures."
+}
