@@ -1,0 +1,186 @@
+{
+  "app_name": "PokeVault",
+  "personality": "6 Glass / Luxe DARK",
+  "personality_one_liner": "A cinematic, high-contrast dark interface that treats Pokémon cards like premium financial assets with subtle holographic depth.",
+  "color": {
+    "surface": "#0C0C0C",
+    "onSurface": "#F5F5F5",
+    "surfaceSecondary": "#171717",
+    "onSurfaceSecondary": "#A3A3A3",
+    "surfaceTertiary": "#262626",
+    "onSurfaceTertiary": "#D4D4D4",
+    "surfaceInverse": "#FAFAFA",
+    "onSurfaceInverse": "#0A0A0A",
+    "brand": "#F59E0B",
+    "brandPrimary": "#F59E0B",
+    "onBrandPrimary": "#1C1917",
+    "brandSecondary": "#D97706",
+    "onBrandSecondary": "#FEF3C7",
+    "brandTertiary": "#452202",
+    "onBrandTertiary": "#FDE68A",
+    "success": "#10B981",
+    "onSuccess": "#064E3B",
+    "warning": "#F59E0B",
+    "onWarning": "#451A03",
+    "error": "#EF4444",
+    "onError": "#450A0A",
+    "info": "#6B7280",
+    "onInfo": "#F9FAFB",
+    "border": "#262626",
+    "borderStrong": "#404040",
+    "divider": "#1F1F1F"
+  },
+  "typography": {
+    "displayFontFamily": "Fraunces",
+    "textFontFamily": "Switzer",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous vertical breathing room for cinematic feel; cards should never sit flush to screen edges.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "0 (blur replaces shadow)",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Apply to bottom tab bar with the scanner FAB elevated.",
+      "Use on sticky headers over scrolling content.",
+      "Apply to premium featured portfolio cards to give them a foiled/layered depth.",
+      "Pair blur with a translucent tinted base (≥75% of surface color) to ensure readability."
+    ],
+    "dont's": [
+      "Do not blur standard form fields or basic list rows.",
+      "Do not rely solely on blur for contrast without a tint underneath."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Home Dashboard",
+      "purpose": "Provides a high-level view of portfolio value and market movement.",
+      "states": {
+        "loading": "Skeleton UI for portfolio total and chart area.",
+        "empty": "Zero state showing $0.00 and an illustration prompting to scan the first card.",
+        "error": "Message indicating inability to fetch market data, with a Retry button."
+      },
+      "layout": "Top section features a large typography block in Fraunces for total portfolio value, followed by a 7-day sparkline chart in the success color. Below, a horizontal scroll of 'Top Movers' using glass cards. The bottom tab bar floats over content."
+    },
+    {
+      "name": "Scan (Camera)",
+      "purpose": "AI-powered camera interface to recognize and value a Pokémon card.",
+      "states": {
+        "loading": "Scanning animation loop (reticle pulsing).",
+        "empty": "Camera viewfinder ready state.",
+        "error": "Could not recognize card; prompts user to try again or search manually."
+      },
+      "layout": "Full-screen camera view with a central targeting reticle. A frosted glass bottom sheet appears when a card is recognized, displaying the card name, recognized condition, current market value, and an 'Add to Collection' CTA."
+    },
+    {
+      "name": "Search & Browse",
+      "purpose": "Catalog to search cards by name, set, or type.",
+      "states": {
+        "loading": "Spinner centered below search bar.",
+        "empty": "Empty state illustration if no cards match the filter/search.",
+        "error": "Error fetching search results."
+      },
+      "layout": "Sticky frosted glass search bar at the top. Horizontal scroll for filter chips (Set, Rarity, Type). A 2-column grid of cards below. Each grid item has a subtle gradient backing and clear card art."
+    },
+    {
+      "name": "Card Detail",
+      "purpose": "Deep dive into a specific card's pricing by condition and historical trends.",
+      "states": {
+        "loading": "Centered spinner over the hero section.",
+        "empty": "N/A",
+        "error": "Could not load card details."
+      },
+      "layout": "Cinematic hero image (top 50%) featuring the card art with a gradient-to-dark scrim. Card name in Fraunces overlays the scrim. Below, segmented controls (NM, LP, MP, HP, DMG) for condition. A large price history chart sits in a glass container. 'Add to Collection' is a sticky primary CTA anchored at the bottom inside a Glass container."
+    },
+    {
+      "name": "Collection",
+      "purpose": "List of all user-owned cards with individual performance.",
+      "states": {
+        "loading": "List skeletons.",
+        "empty": "Illustration indicating no cards have been added, with CTA to Scan.",
+        "error": "Error loading collection."
+      },
+      "layout": "Summary header with total cards and ROI. Below, a single-column list of saved cards. Each row uses generous padding (56pt min height), displaying thumbnail, name, grade, and current market price. Floating bottom tabs overlay the bottom of the list."
+    },
+    {
+      "name": "Profile & Auth",
+      "purpose": "Manage user account, preferences, and Google Auth.",
+      "states": {
+        "loading": "Spinner during auth.",
+        "empty": "N/A",
+        "error": "Auth failure message."
+      },
+      "layout": "If unauthenticated, a cinematic login screen with Google Auth button. If authenticated, a glass header with avatar and email, followed by settings rows (Price alerts, Wishlist, Logout) using tinted icon containers."
+    }
+  ],
+  "images": {
+    "hero_charizard": {
+      "url": "https://images.pexels.com/photos/37743087/pexels-photo-37743087.png?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "dark": "https://images.pexels.com/photos/37743087/pexels-photo-37743087.png?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Charizard holographic card"
+    },
+    "collection_bg": {
+      "url": "https://images.unsplash.com/photo-1613771404784-3a5686aa2be3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwxfHxwb2tlbW9uJTIwY2FyZHxlbnwwfHx8fDE3ODU5MDExNTh8MA&ixlib=rb-4.1.0&q=85",
+      "dark": "https://images.unsplash.com/photo-1613771404784-3a5686aa2be3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwxfHxwb2tlbW9uJTIwY2FyZHxlbnwwfHx8fDE3ODU5MDExNTh8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Pile of Pokemon cards"
+    },
+    "holo_accent": {
+      "url": "https://images.pexels.com/photos/9343494/pexels-photo-9343494.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "dark": "https://images.pexels.com/photos/9343494/pexels-photo-9343494.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Holo trading card"
+    }
+  },
+  "haptics": {
+    "events": {
+      "tab_press": "light",
+      "scan_success": "success",
+      "condition_toggle": "light",
+      "add_to_collection": "medium",
+      "chart_scrub": "selection"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Adhere to the '6 Glass / Luxe DARK' personality. Do not use pure black/white; rely on the provided surface tokens.",
+    "BANNED: Any shade of blue, purple, or indigo. The brand accent is Amber/Gold (#F59E0B) to convey premium value/holographic foil without relying on default UI colors.",
+    "Navigation: Implement a 5-tab bottom navigation with a frosted glass background. The center 'Scan' button should be elevated as a prominent FAB.",
+    "Card Imagery overlay MUST include an expo-linear-gradient scrim (transparent at 0% to ≥75% surfaceInverse/surface at 100%) to ensure text over images remains fully readable.",
+    "Use Fraunces exclusively for display text (e.g., Portfolio Totals, Card Names in detail screens) to evoke a premium trading card aesthetic. Use Switzer for data/charts.",
+    "The 'Add to Collection' button on the Card Detail screen must be sticky at the bottom over scrolling content, wrapped in a glass container.",
+    "For lists (e.g., Collection), ensure rows have a minimum tappable height of 56pt and follow the 'leading visual + title + value' layout.",
+    "Use the provided real Pexels/Unsplash card images for mockups until API integration is complete."
+  ]
+}
