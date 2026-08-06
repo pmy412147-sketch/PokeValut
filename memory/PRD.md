@@ -4,18 +4,15 @@
 PokeVault is a native mobile app (Expo React Native) for Pokémon TCG collectors. Users can scan any Pokémon card with their camera, get an AI-powered identification with real market prices, save cards to a personal collection, track portfolio value over time, and get notified when prices move.
 
 ## Core Features
-- **AI Card Recognition** — Camera / gallery photo → Gemini 3 Flash vision → TCGdex catalog match. Returns card name, set, number, prices.
-- **Bulk Scan** — Pick up to 12 photos from gallery, identify + match all in one shot, add matches to collection with a tap.
-- **Real market prices** — Cardmarket (EUR) + TCGplayer (USD) prices via TCGdex API. Per-condition price estimates (NM / LP / MP / HP / DMG). Real product URLs when available (fallback to search).
-- **My Collection** — Save cards with condition, quantity, purchase price. Live portfolio value, gain/loss %, per-card P&L.
-- **Wishlist** — Save cards to track without owning.
-- **Price History Chart** — 7/30-day sparkline per card + portfolio sparkline. Backed by a daily APScheduler cron job that snapshots every card in any user's collection or wishlist.
-- **Price Alerts + Push** — Set threshold (default ±10%). Delivered via Emergent-managed push (SuprSend relay).
-- **Google Auth** — Emergent-managed Google Sign-In, 7-day sessions.
-- **Social feed / marketplace / trades / grading estimator** — Posts, likes, comments, follows, P2P listings, messaging, grade estimator, QR share, deals feed.
-- **Achievements / Badges** — 18-badge catalog auto-tracked from collection, portfolio value, set completion, social & marketplace activity.
-- **Exports** — CSV + PDF (via expo-print) for the whole collection.
-- **i18n** — English, Slovak, Czech.
+- **Sealed Product Tracking** — Curated catalog of 14 booster boxes, ETBs, bundles and packs. Add to personal sealed collection, track MSRP → current market with gain%.
+- **Set Shopping List** — For any set you don't complete, see missing cards sorted cheapest-first, with real Cardmarket/TCGplayer buy links and interior marketplace listings when available.
+- **Card of the Day** — Daily deterministic pick from your collection, shown on Home with price + 30-day change.
+- **Weekly Leaderboards** — Top collectors by portfolio value and top gainers over 7 days. Opt-out via profile.hide_from_leaderboard.
+- **PSA Population Estimator** — Heuristic PSA/BGS grade distribution + predicted post-grade values by grade.
+- **Listing Safety / Fake Detector** — Every marketplace listing gets a 0-100 risk score with named red-flag reasons (below-market, new seller, condition mismatch, no image).
+- **Live AR-style Scan Overlay** — After capture, a floating HUD chip appears over the camera preview with card name + price + confidence.
+- **Bulk Scan Mode in Camera** — Toggle bulk in scan tab, rapid-fire scans queue up, "Add N to collection" button finishes the session.
+- **Core Features** — AI Card Recognition (Gemini 3 Flash), Bulk Scan (12 images), real market prices with real product URLs, per-condition pricing, portfolio value + P&L, price history charts, price alerts + Emergent push, Google Auth, social feed / marketplace / trades / grading / QR share / deals, Achievements (18-badge catalog), CSV + PDF exports, i18n (EN/SK/CZ).
 
 ## Screens
 - `/login` — Sign-in with Google.

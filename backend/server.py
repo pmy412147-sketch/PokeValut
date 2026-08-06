@@ -2139,11 +2139,15 @@ async def set_shopping_list(set_id: str, user: dict = Depends(get_current_user))
     # Sort: missing cheapest first (ignore null prices)
     missing.sort(key=lambda x: (x.get("price") is None, x.get("price") or 999999))
     total_est = sum((m.get("price") or 0) for m in missing)
+    # Use the actual iterated card list count as the authoritative total so that
+    # missing_count + owned == total (avoids "missing > total" when TCGdex reports
+    # 'official' size but iterates additional secret rares).
+    set_total = len(cards_list) or (set_info.get("cardCount") or {}).get("official") or 0
     return {
         "set": {
             "id": set_id,
             "name": set_info.get("name"),
-            "total": (set_info.get("cardCount") or {}).get("official") or len(cards_list),
+            "total": set_total,
         },
         "missing_count": len(missing),
         "estimated_cost": round(total_est, 2),
