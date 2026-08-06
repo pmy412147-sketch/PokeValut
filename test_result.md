@@ -101,3 +101,97 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+backend:
+  - task: "Achievements/Badges endpoint GET /api/achievements"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added /api/achievements returning stats + 18 badges with progress/unlocked flag."
+  - task: "Bulk scan endpoint POST /api/scan/bulk"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Refactored scan pipeline into _identify_one, added bulk endpoint accepting up to 12 base64 images."
+  - task: "Real buy_links from TCGdex pricing block"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Prefer pricing.cardmarket.url and pricing.tcgplayer[variant].url; fallback to search."
+  - task: "TCGdex retry helper for stability"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "_tcgdex_get_with_retry with exp backoff on 429/5xx/connect errors, used by _fetch_card."
+
+frontend:
+  - task: "Achievements screen /achievements"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/achievements.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+  - task: "Bulk scan screen /bulk-scan"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/bulk-scan.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+  - task: "PDF export from Profile"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/profile.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+  - task: "Profile useT hook wiring fix"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/profile.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 8
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Achievements/Badges endpoint GET /api/achievements"
+    - "Bulk scan endpoint POST /api/scan/bulk"
+    - "Real buy_links from TCGdex pricing block"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    - agent: "main"
+      message: "Added achievements + bulk-scan backend endpoints, improved buy_links using TCGdex real URLs, added retry helper for TCGdex. Test with existing session token. Achievements returns {stats, achievements, unlocked_count, total}. Bulk scan takes {images: [b64]} and returns {results: [{index, best_match?, recognition?, error?}]}. Note: bulk-scan may take time due to per-image AI calls; test with 2 images to keep it fast."

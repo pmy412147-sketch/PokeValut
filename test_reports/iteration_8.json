@@ -1,0 +1,32 @@
+{
+  "summary": "Backend-only testing for iteration 8 (achievements, bulk scan, real buy_links). Wrote /app/backend/tests/test_pokevault_v8_achievements_bulkscan_buylinks.py with 5 new tests covering all three new endpoints; all 5 passed. Full regression suite (157/157) passed on first parallel run — including the previously flaky TCGdex-backed tests (deals, sets shape, listings enrichment, post enrichment), which are now stable thanks to the new _tcgdex_get_with_retry helper. No regressions and no new backend issues found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pokevault_v8_achievements_bulkscan_buylinks.py",
+    "/app/test_reports/pytest/iteration_8.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is ~2000 lines — approaching the 700-line split guideline threshold heavily. Consider splitting into modules (auth, cards, collection, social, marketplace, achievements) in a future refactor. Not blocking.",
+    "FastAPI @app.on_event('startup'/'shutdown') is deprecated (PendingDeprecationWarning) — migrate to lifespan context manager. Not blocking.",
+    "ACHIEVEMENT_CATALOG size (18) is currently hardcoded in expectations; test asserts total==18. If catalog changes, update test accordingly."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_pokevault_v8_achievements_bulkscan_buylinks.py (new)"
+  ],
+  "success_rate": {"backend": "100% (157/157 full suite, 5/5 new iteration-8 tests)", "frontend": "not tested (out of scope)"},
+  "seed_data_creation": "None new. Uses per-worker seed users from conftest.py. Tests clean their own collection docs to avoid cross-test bleed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "New endpoints verified end-to-end: (1) GET /api/achievements returns full shape {stats, achievements, unlocked_count, total} with total==18, and first_card unlocks after POST /api/collection with swsh1-25; (2) POST /api/scan/bulk accepts {images:[]} -> {results:[]} and returns per-item {index,...} results (with 'error' field on unrecognized images) with overall 200; (3) GET /api/cards/{id} exposes buy_links.cardmarket and buy_links.tcgplayer as HTTPS URLs (search-fallback URLs are used when TCGdex pricing has no direct product URL, which is expected). TCGdex retry helper visibly stabilized parallel runs — 157/157 passed on the first run without needing serial re-runs this iteration.",
+  "rca_of_issue": "N/A — no bugs found."
+}

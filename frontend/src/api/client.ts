@@ -61,6 +61,11 @@ export const getCardHistory = (id: string, days = 30) =>
 // Scan
 export const scan = (image_base64: string) =>
   req<any>("/api/scan", { method: "POST", body: JSON.stringify({ image_base64 }) });
+export const scanBulk = (images: string[]) =>
+  req<{ results: any[] }>("/api/scan/bulk", {
+    method: "POST",
+    body: JSON.stringify({ images }),
+  });
 
 // Collection
 export const getCollection = () => req<any>("/api/collection");
@@ -93,6 +98,15 @@ export const getCollectionSets = () => req<any>("/api/collection/sets");
 // Export
 export const exportCollection = () =>
   req<{ filename: string; csv: string; count: number }>("/api/collection/export");
+
+// Achievements
+export const getAchievements = () =>
+  req<{
+    stats: Record<string, number>;
+    achievements: any[];
+    unlocked_count: number;
+    total: number;
+  }>("/api/achievements");
 
 // Grading estimator
 export const gradeCard = (image_base64: string, card_id?: string) =>

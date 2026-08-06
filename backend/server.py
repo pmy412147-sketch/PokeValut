@@ -45,6 +45,33 @@ push_client = httpx.AsyncClient(
 auth_client = httpx.AsyncClient(base_url="https://demobackend.emergentagent.com", timeout=15.0)
 fx_client = httpx.AsyncClient(base_url="https://api.frankfurter.dev/v1", timeout=10.0)
 
+
+async def _tcgdex_get_with_retry(path: str, *, params: Optional[dict] = None, retries: int = 3):
+    """Wrapper around tcgdex_client.get that retries transient failures with backoff.
+    This stabilises tests and prod against TCGdex rate limits / dropped connections."""
+    last_exc: Optional[Exception] = None
+    backoff = 0.4
+    for attempt in range(retries):
+        try:
+            r = await tcgdex_client.get(path, params=params)
+            # Retry on 429 / 5xx too
+            if r.status_code in (429,) or 500 <= r.status_code < 600:
+                if attempt < retries - 1:
+                    await asyncio.sleep(backoff)
+                    backoff *= 2
+                    continue
+            return r
+        except (httpx.ReadTimeout, httpx.ConnectTimeout, httpx.RemoteProtocolError, httpx.ConnectError) as e:
+            last_exc = e
+            if attempt < retries - 1:
+                await asyncio.sleep(backoff)
+                backoff *= 2
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+    return r  # noqa
+
 # In-memory FX cache (refreshed every 6h)
 _fx_cache: dict = {"ts": None, "rates": {"EUR": 1.0, "USD": 1.08, "GBP": 0.86}}
 
@@ -131,6 +158,10 @@ class WishlistBody(BaseModel):
 
 class ScanBody(BaseModel):
     image_base64: str
+
+
+class BulkScanBody(BaseModel):
+    images: List[str]  # each entry is a base64 (with or without data-uri prefix)
 
 
 class AlertBody(BaseModel):
@@ -261,12 +292,42 @@ def _card_prices_by_condition(card: dict, base: Optional[float]) -> dict:
     return {k: round(base * m, 2) for k, m in multipliers.items()}
 
 
+def _real_buy_links(card: dict) -> dict:
+    """Prefer real product URLs from TCGdex pricing block; fall back to search."""
+    pricing = card.get("pricing") or {}
+    name = card.get("name") or ""
+    set_name = (card.get("set") or {}).get("name") or ""
+    q = f"{name} {set_name}".strip().replace(" ", "+")
+
+    cm_url = None
+    cm = pricing.get("cardmarket") or {}
+    if isinstance(cm, dict) and isinstance(cm.get("url"), str) and cm["url"].startswith("http"):
+        cm_url = cm["url"]
+
+    tp_url = None
+    tp = pricing.get("tcgplayer") or {}
+    if isinstance(tp, dict):
+        # top-level url if present
+        if isinstance(tp.get("url"), str) and tp["url"].startswith("http"):
+            tp_url = tp["url"]
+        else:
+            for variant in ("holofoil", "normal", "reverseHolofoil", "1stEditionHolofoil"):
+                v = tp.get(variant) or {}
+                if isinstance(v, dict) and isinstance(v.get("url"), str) and v["url"].startswith("http"):
+                    tp_url = v["url"]
+                    break
+
+    return {
+        "cardmarket": cm_url or f"https://www.cardmarket.com/en/Pokemon/Products/Search?searchString={q}",
+        "tcgplayer": tp_url or f"https://www.tcgplayer.com/search/pokemon/product?q={q}",
+    }
+
+
 def _slim_card(card: dict) -> dict:
     """Shape a card object for the frontend."""
     base_price = _card_price_from_tcgdex(card)
     name = card.get("name") or ""
     set_name = (card.get("set") or {}).get("name") or ""
-    q = f"{name} {set_name}".strip().replace(" ", "+")
     return {
         "card_id": card.get("id"),
         "name": name,
@@ -285,15 +346,16 @@ def _slim_card(card: dict) -> dict:
         "price": base_price,
         "prices_by_condition": _card_prices_by_condition(card, base_price),
         "pricing_raw": card.get("pricing"),
-        "buy_links": {
-            "cardmarket": f"https://www.cardmarket.com/en/Pokemon/Products/Search?searchString={q}",
-            "tcgplayer": f"https://www.tcgplayer.com/search/pokemon/product?q={q}",
-        },
+        "buy_links": _real_buy_links(card),
     }
 
 
 async def _fetch_card(card_id: str) -> Optional[dict]:
-    r = await tcgdex_client.get(f"/cards/{card_id}")
+    try:
+        r = await _tcgdex_get_with_retry(f"/cards/{card_id}")
+    except Exception as e:
+        logger.warning(f"tcgdex fetch card failed after retries: {e}")
+        return None
     if r.status_code != 200:
         return None
     return r.json()
@@ -432,11 +494,33 @@ def _score_match(card: dict, rec: dict) -> int:
 @api.post("/scan")
 async def scan_card(body: ScanBody, user: dict = Depends(get_current_user)):
     """Identify a Pokemon card from a base64 image and match it in TCGdex."""
+    return await _identify_one(body.image_base64)
+
+
+@api.post("/scan/bulk")
+async def scan_bulk(body: BulkScanBody, user: dict = Depends(get_current_user)):
+    """Identify multiple cards at once. Runs vision + matching in parallel per image."""
+    if not body.images:
+        return {"results": []}
+    # Cap to avoid abuse / cost
+    imgs = body.images[:12]
+    tasks = [_identify_one(b) for b in imgs]
+    out = await asyncio.gather(*tasks, return_exceptions=True)
+    results = []
+    for i, r in enumerate(out):
+        if isinstance(r, Exception):
+            results.append({"index": i, "error": str(r)})
+        else:
+            results.append({"index": i, **r})
+    return {"results": results}
+
+
+async def _identify_one(image_base64: str) -> dict:
+    """Shared vision + TCGdex matching pipeline. Returns {recognition, matches, best_match}."""
     if not EMERGENT_LLM_KEY:
         raise HTTPException(status_code=500, detail="LLM key missing")
 
-    # strip data-uri prefix if present
-    b64 = body.image_base64
+    b64 = image_base64
     if "," in b64 and b64.strip().startswith("data:"):
         b64 = b64.split(",", 1)[1]
 
@@ -456,7 +540,6 @@ async def scan_card(body: ScanBody, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=502, detail=f"Vision failed: {e}")
 
     text = response if isinstance(response, str) else str(response)
-    # Extract JSON block
     text = text.strip()
     if text.startswith("```"):
         text = text.strip("`")
@@ -465,7 +548,6 @@ async def scan_card(body: ScanBody, user: dict = Depends(get_current_user)):
     try:
         parsed = json.loads(text)
     except Exception:
-        # last-ditch: try to find { ... }
         start = text.find("{")
         end = text.rfind("}")
         if start >= 0 and end > start:
@@ -484,7 +566,6 @@ async def scan_card(body: ScanBody, user: dict = Depends(get_current_user)):
         )
         if r.status_code == 200:
             raw = r.json()
-            # Fetch details in parallel for scoring (limit to first 30 to keep it snappy)
             details_tasks = [_fetch_card(c["id"]) for c in raw[:30]]
             details = await asyncio.gather(*details_tasks, return_exceptions=True)
             scored: list = []
@@ -1781,6 +1862,131 @@ async def admin_tick_prices(user: dict = Depends(get_current_user)):
     (useful for testing chart data before waiting a full day)."""
     await record_prices_and_check_alerts()
     return {"status": "ok"}
+
+
+# ==========================
+# Achievements / Badges
+# ==========================
+# Static badge catalog. `check` is applied to a stats dict computed server-side.
+ACHIEVEMENT_CATALOG = [
+    # Collector progression
+    {"code": "first_card",    "icon": "🎴", "title": "First Card",         "desc": "Add your first card to your collection",           "target": 1,    "stat": "cards"},
+    {"code": "cards_10",      "icon": "🌱", "title": "Getting Started",    "desc": "Collect 10 unique cards",                          "target": 10,   "stat": "cards"},
+    {"code": "cards_50",      "icon": "🌿", "title": "Growing Collection", "desc": "Collect 50 unique cards",                          "target": 50,   "stat": "cards"},
+    {"code": "cards_100",     "icon": "🌳", "title": "Serious Collector",  "desc": "Collect 100 unique cards",                         "target": 100,  "stat": "cards"},
+    {"code": "cards_500",     "icon": "🏆", "title": "Master Collector",   "desc": "Collect 500 unique cards",                         "target": 500,  "stat": "cards"},
+    # Portfolio value (EUR)
+    {"code": "value_50",      "icon": "💶", "title": "Fifty Trainer",      "desc": "Portfolio value reaches €50",                      "target": 50,   "stat": "portfolio_value"},
+    {"code": "value_100",     "icon": "💰", "title": "Century Club",       "desc": "Portfolio value reaches €100",                     "target": 100,  "stat": "portfolio_value"},
+    {"code": "value_500",     "icon": "💎", "title": "High Roller",        "desc": "Portfolio value reaches €500",                     "target": 500,  "stat": "portfolio_value"},
+    {"code": "value_1000",    "icon": "👑", "title": "Vault Keeper",       "desc": "Portfolio value reaches €1,000",                   "target": 1000, "stat": "portfolio_value"},
+    # Sets
+    {"code": "set_50",        "icon": "📗", "title": "Halfway There",      "desc": "Reach 50% completion on any set",                  "target": 50,   "stat": "best_set_pct"},
+    {"code": "set_complete",  "icon": "📚", "title": "Set Master",         "desc": "Complete 100% of any set",                         "target": 100,  "stat": "best_set_pct"},
+    # Social
+    {"code": "first_post",    "icon": "📝", "title": "Say Hello",          "desc": "Publish your first post to the feed",              "target": 1,    "stat": "posts"},
+    {"code": "first_follow",  "icon": "🤝", "title": "Trainer Network",    "desc": "Get your first follower",                          "target": 1,    "stat": "followers"},
+    {"code": "followers_10",  "icon": "🌟", "title": "Rising Star",        "desc": "Reach 10 followers",                               "target": 10,   "stat": "followers"},
+    # Marketplace / trades
+    {"code": "first_listing", "icon": "🛒", "title": "Open Shop",          "desc": "List your first card for sale",                    "target": 1,    "stat": "listings"},
+    {"code": "first_trade",   "icon": "🔄", "title": "Deal Maker",         "desc": "Log your first trade",                             "target": 1,    "stat": "trades"},
+    # Wishlist / alerts
+    {"code": "wishlist_5",    "icon": "❤️", "title": "Wishlisted",         "desc": "Add 5 cards to your wishlist",                     "target": 5,    "stat": "wishlist"},
+    {"code": "alert_1",       "icon": "🔔", "title": "Price Watcher",      "desc": "Create your first price alert",                    "target": 1,    "stat": "alerts"},
+]
+
+
+async def _user_stats(user_id: str) -> dict:
+    """Compute stat metrics used for achievement checks."""
+    items = await db.collection.find(
+        {"user_id": user_id}, {"_id": 0, "card_id": 1, "quantity": 1}
+    ).to_list(4000)
+    unique_ids = list({i["card_id"] for i in items})
+
+    # Portfolio value (approx: current price × qty). Best effort — use whatever is cached in
+    # price_history. If nothing there, fall back to a fresh fetch for a small sample.
+    total_value = 0.0
+    prices: dict = {}
+    if unique_ids:
+        # latest known price per card_id in price_history
+        pipeline = [
+            {"$match": {"card_id": {"$in": unique_ids}}},
+            {"$sort": {"ts": -1}},
+            {"$group": {"_id": "$card_id", "price": {"$first": "$price"}}},
+        ]
+        async for row in db.price_history.aggregate(pipeline):
+            prices[row["_id"]] = row.get("price") or 0
+    for it in items:
+        p = prices.get(it["card_id"]) or 0
+        total_value += p * it.get("quantity", 1)
+
+    # Best set completion
+    best_set_pct = 0.0
+    try:
+        # cheap heuristic: group unique cards by set_id prefix if the id is like "swsh1-25"
+        set_counts: dict = {}
+        for cid in unique_ids:
+            if "-" in cid:
+                sid = cid.split("-", 1)[0]
+                set_counts[sid] = set_counts.get(sid, 0) + 1
+        # Look up each set's total to compute pct
+        for sid, owned in set_counts.items():
+            r = await tcgdex_client.get(f"/sets/{sid}")
+            if r.status_code == 200:
+                s = r.json()
+                total = (s.get("cardCount") or {}).get("official") or (s.get("cardCount") or {}).get("total") or 0
+                if total:
+                    pct = owned / total * 100
+                    if pct > best_set_pct:
+                        best_set_pct = pct
+    except Exception as e:
+        logger.warning(f"best_set_pct calc failed: {e}")
+
+    posts = await db.posts.count_documents({"user_id": user_id})
+    followers = await db.follows.count_documents({"followee_id": user_id})
+    listings = await db.listings.count_documents({"user_id": user_id})
+    trades = await db.trades.count_documents({"user_id": user_id})
+    wishlist_count = await db.wishlist.count_documents({"user_id": user_id})
+    alerts_count = await db.alerts.count_documents({"user_id": user_id})
+
+    return {
+        "cards": len(unique_ids),
+        "portfolio_value": round(total_value, 2),
+        "best_set_pct": round(best_set_pct, 1),
+        "posts": posts,
+        "followers": followers,
+        "listings": listings,
+        "trades": trades,
+        "wishlist": wishlist_count,
+        "alerts": alerts_count,
+    }
+
+
+@api.get("/achievements")
+async def get_achievements(user: dict = Depends(get_current_user)):
+    stats = await _user_stats(user["user_id"])
+    out = []
+    unlocked_count = 0
+    for a in ACHIEVEMENT_CATALOG:
+        cur = float(stats.get(a["stat"]) or 0)
+        target = float(a["target"])
+        unlocked = cur >= target
+        if unlocked:
+            unlocked_count += 1
+        out.append({
+            **a,
+            "current": round(cur, 2),
+            "progress": min(1.0, cur / target) if target else 0,
+            "unlocked": unlocked,
+        })
+    # Sort: unlocked first (freshly earned feel), then by progress descending
+    out.sort(key=lambda x: (not x["unlocked"], -x["progress"]))
+    return {
+        "stats": stats,
+        "achievements": out,
+        "unlocked_count": unlocked_count,
+        "total": len(out),
+    }
 
 
 app.include_router(api)

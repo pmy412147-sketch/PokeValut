@@ -6,14 +6,17 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
+  Platform,
+  Share,
+  Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
-import { Platform, Share, Alert } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+import * as Print from "expo-print";
 
 import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
@@ -27,11 +30,13 @@ export default function Profile() {
   const insets = useSafeAreaInsets();
   const { user, signOut } = useAuth();
   const { currency, setCurrency } = useCurrency();
+  const { t, lang, setLang } = useT();
   const router = useRouter();
   const [wishlistCount, setWishlistCount] = useState(0);
   const [alertsCount, setAlertsCount] = useState(0);
   const [pushEnabled, setPushEnabled] = useState<boolean | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -95,6 +100,77 @@ export default function Profile() {
       Alert.alert("Export failed", e?.message || "Unknown error");
     } finally {
       setExporting(false);
+    }
+  };
+
+  const exportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const res = await api.exportCollection();
+      // Build a simple, well-designed HTML table for expo-print
+      const rows = res.csv.split("\n");
+      const headerCells = rows[0]?.split(",") || [];
+      const bodyRows = rows.slice(1).filter((l) => l.trim());
+      const totalValue = bodyRows.reduce((acc, r) => {
+        const parts = r.split(",");
+        return acc + (parseFloat(parts[parts.length - 1]) || 0);
+      }, 0);
+      const html = `
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; }
+      body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; padding: 32px; color: #111; }
+      h1 { margin: 0 0 4px; font-size: 24px; }
+      .sub { color: #666; font-size: 12px; margin-bottom: 24px; }
+      table { width: 100%; border-collapse: collapse; font-size: 11px; }
+      th { background: #F59E0B; color: #1C1917; padding: 8px 6px; text-align: left; }
+      td { padding: 6px; border-bottom: 1px solid #eee; }
+      tr:nth-child(even) td { background: #FAFAF9; }
+      .footer { margin-top: 24px; padding-top: 12px; border-top: 2px solid #F59E0B; font-weight: 700; font-size: 14px; }
+      .brand { color: #F59E0B; }
+    </style>
+  </head>
+  <body>
+    <h1>PokéVault <span class="brand">·</span> Collection Report</h1>
+    <div class="sub">${bodyRows.length} cards · Exported ${new Date().toLocaleDateString()}</div>
+    <table>
+      <thead>
+        <tr>${headerCells.map((h) => `<th>${h}</th>`).join("")}</tr>
+      </thead>
+      <tbody>
+        ${bodyRows
+          .map(
+            (r) => `<tr>${r
+              .split(",")
+              .map((c) => `<td>${c}</td>`)
+              .join("")}</tr>`,
+          )
+          .join("")}
+      </tbody>
+    </table>
+    <div class="footer">Total portfolio value: <span class="brand">${totalValue.toFixed(2)}</span></div>
+  </body>
+</html>`;
+      const { uri } = await Print.printToFileAsync({ html });
+      if (Platform.OS === "web") {
+        // On web, printToFileAsync may not work — fallback to Print.printAsync
+        try {
+          await Print.printAsync({ html });
+        } catch {}
+      } else if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, {
+          mimeType: "application/pdf",
+          dialogTitle: "Export collection (PDF)",
+        });
+      } else {
+        Alert.alert("Exported", `PDF saved to ${uri}`);
+      }
+    } catch (e: any) {
+      Alert.alert("PDF export failed", e?.message || "Unknown error");
+    } finally {
+      setExportingPdf(false);
     }
   };
 
@@ -258,11 +334,32 @@ export default function Profile() {
             testID="row-deals"
           />
           <Row
+            icon="trophy-outline"
+            title={t("row_achievements")}
+            subtitle="Badges & progress"
+            onPress={() => router.push("/achievements")}
+            testID="row-achievements"
+          />
+          <Row
+            icon="albums-outline"
+            title={t("row_bulk_scan")}
+            subtitle="Scan up to 12 cards at once"
+            onPress={() => router.push("/bulk-scan")}
+            testID="row-bulk-scan"
+          />
+          <Row
             icon="download-outline"
-            title="Export collection (CSV)"
+            title={t("row_export")}
             subtitle={exporting ? "Preparing…" : "Share your card list"}
             onPress={exportCsv}
             testID="row-export"
+          />
+          <Row
+            icon="document-text-outline"
+            title={t("row_export_pdf")}
+            subtitle={exportingPdf ? "Preparing…" : "Beautiful printable report"}
+            onPress={exportPdf}
+            testID="row-export-pdf"
           />
         </View>
 
