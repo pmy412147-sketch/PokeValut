@@ -17,6 +17,7 @@ import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import * as api from "@/src/api/client";
+import { formatPctSigned } from "@/src/utils/format";
 
 const KIND_ICON: Record<string, any> = {
   ETB: "cube-outline",
@@ -142,8 +143,7 @@ export default function SealedScreen() {
                   <Text style={styles.msrp}>MSRP {format(item.msrp)}</Text>
                   <Text style={styles.market}>{format(item.market)}</Text>
                   <Text style={[styles.gain, item.gain_pct >= 0 ? styles.up : styles.down]}>
-                    {item.gain_pct >= 0 ? "+" : ""}
-                    {item.gain_pct}%
+                    {formatPctSigned(item.gain_pct)}
                   </Text>
                 </View>
               </View>
@@ -169,7 +169,7 @@ export default function SealedScreen() {
                   </Text>
                   <Text style={[styles.summaryGain, mine.gain >= 0 ? styles.up : styles.down]}>
                     {mine.gain >= 0 ? "+" : ""}
-                    {format(mine.gain)} ({mine.gain_pct}%)
+                    {format(mine.gain)} ({formatPctSigned(mine.gain_pct)})
                   </Text>
                 </View>
               </View>

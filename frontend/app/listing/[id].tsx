@@ -17,6 +17,7 @@ import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
+import { formatPctSigned } from "@/src/utils/format";
 import { useAuth } from "@/src/context/AuthContext";
 
 export default function ListingDetail() {
@@ -103,7 +104,7 @@ export default function ListingDetail() {
                   Market: {format(marketPrice)}
                   {diff != null ? (
                     <Text style={{ color: diffColor, fontWeight: "700" }}>
-                      {"  "}({diff >= 0 ? "+" : ""}{diff.toFixed(1)}%)
+                      {"  "}({formatPctSigned(diff)})
                     </Text>
                   ) : null}
                 </Text>

@@ -629,13 +629,13 @@ async def get_collection(user: dict = Depends(get_current_user)):
     total_value = sum((i.get("current_price") or 0) * (i.get("quantity", 1)) for i in items)
     total_cost = sum((i.get("purchase_price") or 0) * (i.get("quantity", 1)) for i in items)
     gain = total_value - total_cost
-    gain_pct = (gain / total_cost * 100) if total_cost > 0 else 0.0
+    gain_pct = (gain / total_cost * 100) if total_cost > 0 else None
     return {
         "items": items,
         "total_value": round(total_value, 2),
         "total_cost": round(total_cost, 2),
         "gain": round(gain, 2),
-        "gain_pct": round(gain_pct, 2),
+        "gain_pct": round(gain_pct, 3) if gain_pct is not None else None,
         "count": sum(i.get("quantity", 1) for i in items),
     }
 
@@ -786,7 +786,7 @@ async def home_dashboard(user: dict = Depends(get_current_user)):
                         "name": card_item.get("name"),
                         "image": card_item.get("image"),
                         "price": new,
-                        "change_pct": round(pct, 2),
+                        "change_pct": round(pct, 3),
                     }
                 )
     movers.sort(key=lambda m: abs(m["change_pct"]), reverse=True)
@@ -798,7 +798,7 @@ async def home_dashboard(user: dict = Depends(get_current_user)):
         "total_value": round(total_value, 2),
         "total_cost": round(total_cost, 2),
         "gain": round(gain, 2),
-        "gain_pct": round((gain / total_cost * 100) if total_cost > 0 else 0, 2),
+        "gain_pct": round((gain / total_cost * 100), 3) if total_cost > 0 else None,
         "count": sum(i.get("quantity", 1) for i in enriched),
         "movers": movers[:6],
         "sparkline": sparkline,
@@ -1815,7 +1815,7 @@ async def collection_by_set(user: dict = Depends(get_current_user)):
         total = e["total"] or 0
         pct = (owned / total * 100) if total else 0
         e["owned"] = owned
-        e["pct"] = round(pct, 1)
+        e["pct"] = round(pct, 2)
         e.pop("owned_ids")
         out.append(e)
     out.sort(key=lambda s: s["pct"], reverse=True)
@@ -2032,7 +2032,7 @@ async def sealed_catalog(kind: Optional[str] = None):
     # Compute gain % vs MSRP
     for s in items:
         m, mkt = s.get("msrp") or 0, s.get("market") or 0
-        s["gain_pct"] = round(((mkt - m) / m) * 100, 1) if m else 0
+        s["gain_pct"] = round(((mkt - m) / m) * 100, 2) if m else 0
     return {"items": items, "kinds": sorted({s["kind"] for s in SEALED_CATALOG})}
 
 
@@ -2185,13 +2185,15 @@ async def card_of_the_day(user: dict = Depends(get_current_user)):
          "price": h.get("price") or 0}
         for h in history
     ]
-    # 24h change
+    # Change since first snapshot (helps show meaningful data even with 1 history point)
     change_pct = None
-    if len(history) >= 2:
+    live_price = slim.get("price") or 0
+    if history:
         first_p = history[0].get("price") or 0
-        last_p = history[-1].get("price") or 0
-        if first_p > 0:
-            change_pct = round((last_p - first_p) / first_p * 100, 2)
+        # Use latest live price for a fresher comparison; fall back to last history
+        latest_p = live_price or (history[-1].get("price") or 0)
+        if first_p > 0 and abs(first_p - latest_p) > 1e-6:
+            change_pct = round((latest_p - first_p) / first_p * 100, 3)
     slim["change_pct"] = change_pct
     return {"card": slim, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
 
@@ -2242,9 +2244,10 @@ async def leaderboards_weekly(limit: int = 25):
         async for row in db.price_history.aggregate(pipeline_old):
             old_prices[row["_id"]] = row.get("price") or 0
         old_total = sum(old_prices.get(r["card_id"], 0) * r.get("quantity", 1) for r in rows)
-        gain_pct = 0.0
-        if old_total > 0:
-            gain_pct = round((current - old_total) / old_total * 100, 2)
+        # gain % is only meaningful when we have historical data ≥ 7 days ago
+        gain_pct = None
+        if old_total > 0 and old_total != current:
+            gain_pct = round((current - old_total) / old_total * 100, 3)
 
         scores[uid] = {
             "user_id": uid,
@@ -2257,7 +2260,10 @@ async def leaderboards_weekly(limit: int = 25):
         }
     all_scores = list(scores.values())
     by_value = sorted(all_scores, key=lambda x: -x["value"])[:limit]
-    by_gain = sorted([s for s in all_scores if s["value"] > 0], key=lambda x: -x["gain7d_pct"])[:limit]
+    by_gain = sorted(
+        [s for s in all_scores if s["value"] > 0 and s["gain7d_pct"] is not None],
+        key=lambda x: -x["gain7d_pct"],
+    )[:limit]
     return {
         "top_value": by_value,
         "top_gainers": by_gain,

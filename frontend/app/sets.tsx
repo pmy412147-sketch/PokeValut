@@ -14,6 +14,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { LoadingState, EmptyState } from "@/src/components/states";
+import { formatPct } from "@/src/utils/format";
 
 export default function SetsProgress() {
   const router = useRouter();
@@ -82,7 +83,7 @@ export default function SetsProgress() {
                     {item.name}
                   </Text>
                   <Text style={styles.progress}>
-                    {item.owned} / {item.total || "?"} · {item.pct}%
+                    {item.owned} / {item.total || "?"} · {formatPct(item.pct)}
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color={colors.muted} />

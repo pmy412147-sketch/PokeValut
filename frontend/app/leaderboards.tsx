@@ -17,6 +17,7 @@ import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import * as api from "@/src/api/client";
+import { formatPctSigned } from "@/src/utils/format";
 
 export default function LeaderboardsScreen() {
   const insets = useSafeAreaInsets();
@@ -121,7 +122,7 @@ export default function LeaderboardsScreen() {
                   <Text style={styles.metric}>{format(row.value)}</Text>
                 ) : (
                   <Text style={[styles.metric, row.gain7d_pct >= 0 ? styles.up : styles.down]}>
-                    {row.gain7d_pct >= 0 ? "+" : ""}{row.gain7d_pct}%
+                    {formatPctSigned(row.gain7d_pct)}
                   </Text>
                 )}
               </View>

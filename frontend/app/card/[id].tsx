@@ -23,6 +23,7 @@ import * as api from "@/src/api/client";
 import { Sparkline } from "@/src/components/Sparkline";
 import { TimeframeChips, TF_DAYS, Timeframe } from "@/src/components/TimeframeChips";
 import { useCurrency } from "@/src/context/CurrencyContext";
+import { formatPctSigned } from "@/src/utils/format";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -218,8 +219,7 @@ export default function CardDetail() {
                       marginTop: 2,
                     }}
                   >
-                    {priceChange.pct >= 0 ? "+" : ""}
-                    {priceChange.pct.toFixed(2)}% ({priceChange.abs >= 0 ? "+" : ""}
+                    {formatPctSigned(priceChange.pct)} ({priceChange.abs >= 0 ? "+" : ""}
                     {format(priceChange.abs)})
                   </Text>
                 ) : (

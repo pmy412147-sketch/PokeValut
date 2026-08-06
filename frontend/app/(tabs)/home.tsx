@@ -23,6 +23,7 @@ import { LoadingState, EmptyState } from "@/src/components/states";
 import { TimeframeChips, TF_DAYS, Timeframe } from "@/src/components/TimeframeChips";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { useT } from "@/src/i18n";
+import { formatPctSigned, formatPct } from "@/src/utils/format";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -187,7 +188,7 @@ export default function Home() {
                     color={gainPositive ? colors.success : colors.error}
                   />
                   <Text style={[styles.gainText, { color: gainPositive ? colors.success : colors.error }]}>
-                    {data.gain_pct.toFixed(2)}%
+                    {formatPctSigned(data.gain_pct)}
                   </Text>
                 </View>
                 <Text style={styles.gainCurrency}>
@@ -352,7 +353,7 @@ export default function Home() {
                   </Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: 4 }}>
                     <Text style={styles.cotdPrice}>{format(cotd.price || 0)}</Text>
-                    {typeof cotd.change_pct === "number" && (
+                    {typeof cotd.change_pct === "number" && cotd.change_pct !== 0 && (
                       <Text
                         style={{
                           color: cotd.change_pct >= 0 ? colors.success : colors.error,
@@ -360,8 +361,7 @@ export default function Home() {
                           fontSize: 12,
                         }}
                       >
-                        {cotd.change_pct >= 0 ? "+" : ""}
-                        {cotd.change_pct}%
+                        {formatPctSigned(cotd.change_pct)}
                       </Text>
                     )}
                   </View>
@@ -405,7 +405,7 @@ export default function Home() {
                           }}
                         >
                           {m.change_pct >= 0 ? "+" : ""}
-                          {m.change_pct.toFixed(1)}%
+                          {formatPct(m.change_pct)}
                         </Text>
                       </View>
                     </TouchableOpacity>

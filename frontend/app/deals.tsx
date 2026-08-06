@@ -15,6 +15,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
+import { formatPct } from "@/src/utils/format";
 import { LoadingState, EmptyState } from "@/src/components/states";
 
 export default function Deals() {
@@ -102,7 +103,7 @@ export default function Deals() {
               </View>
               <View style={styles.discountPill}>
                 <Ionicons name="trending-down" size={12} color={colors.success} />
-                <Text style={styles.discountText}>{item.diff_pct.toFixed(1)}%</Text>
+                <Text style={styles.discountText}>{formatPct(item.diff_pct)}</Text>
               </View>
             </TouchableOpacity>
           )}

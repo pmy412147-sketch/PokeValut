@@ -19,6 +19,7 @@ import * as api from "@/src/api/client";
 import { LoadingState, EmptyState } from "@/src/components/states";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { useT } from "@/src/i18n";
+import { formatPctSigned } from "@/src/utils/format";
 
 export default function Collection() {
   const insets = useSafeAreaInsets();
@@ -87,7 +88,7 @@ export default function Collection() {
                   }}
                 >
                   {gainPositive ? "+" : ""}
-                  {format(data.gain)} ({data.gain_pct.toFixed(2)}%)
+                  {format(data.gain)} ({formatPctSigned(data.gain_pct)})
                 </Text>
                 <Text style={styles.count}>· {data.count} cards</Text>
               </View>
