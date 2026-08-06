@@ -5,12 +5,17 @@ PokeVault is a native mobile app (Expo React Native) for Pokémon TCG collectors
 
 ## Core Features
 - **AI Card Recognition** — Camera / gallery photo → Gemini 3 Flash vision → TCGdex catalog match. Returns card name, set, number, prices.
-- **Real market prices** — Cardmarket (EUR) + TCGplayer (USD) prices via TCGdex API. Per-condition price estimates (NM / LP / MP / HP / DMG).
+- **Bulk Scan** — Pick up to 12 photos from gallery, identify + match all in one shot, add matches to collection with a tap.
+- **Real market prices** — Cardmarket (EUR) + TCGplayer (USD) prices via TCGdex API. Per-condition price estimates (NM / LP / MP / HP / DMG). Real product URLs when available (fallback to search).
 - **My Collection** — Save cards with condition, quantity, purchase price. Live portfolio value, gain/loss %, per-card P&L.
 - **Wishlist** — Save cards to track without owning.
 - **Price History Chart** — 7/30-day sparkline per card + portfolio sparkline. Backed by a daily APScheduler cron job that snapshots every card in any user's collection or wishlist.
 - **Price Alerts + Push** — Set threshold (default ±10%). Delivered via Emergent-managed push (SuprSend relay).
 - **Google Auth** — Emergent-managed Google Sign-In, 7-day sessions.
+- **Social feed / marketplace / trades / grading estimator** — Posts, likes, comments, follows, P2P listings, messaging, grade estimator, QR share, deals feed.
+- **Achievements / Badges** — 18-badge catalog auto-tracked from collection, portfolio value, set completion, social & marketplace activity.
+- **Exports** — CSV + PDF (via expo-print) for the whole collection.
+- **i18n** — English, Slovak, Czech.
 
 ## Screens
 - `/login` — Sign-in with Google.
