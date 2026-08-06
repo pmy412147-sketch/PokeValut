@@ -1,0 +1,44 @@
+{
+  "summary": "Backend-only testing for iteration 9 (sealed catalog & collection CRUD, set shopping-list, card-of-the-day, weekly leaderboards, grading population, listing safety). Wrote /app/backend/tests/test_pokevault_v9_sealed_shoppinglist_cotd_leaderboards_grading_safety.py with 12 tests covering all 9 endpoint scenarios in the request. All 12 new tests passed. Full regression suite (169/169) passed in one parallel run — no regressions in iteration 8 achievements/scan-bulk/buy_links or earlier flows.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "GET /api/sets/{set_id}/shopping-list",
+        "issue": "set.total returns TCGdex 'cardCount.official' (e.g. 202 for swsh1), but cards_list from the same TCGdex payload can contain MORE cards (e.g. 214 including secret rares), so missing_count can EXCEED set.total when the user owns 0 cards. This makes the spec 'missing_count = total - owned' technically incorrect on real sets. Also, when TCGdex card-detail fetches fail, those cards silently drop from missing (missing_count < expected). Consider basing set.total on len(cards_list) or documenting the mismatch. Non-blocking — decrement-on-add still works correctly."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pokevault_v9_sealed_shoppinglist_cotd_leaderboards_grading_safety.py",
+    "/app/test_reports/pytest/iteration_9.xml",
+    "/app/test_reports/pytest/iteration_9_full.xml"
+  ],
+  "action_items": [
+    "(Minor) Align GET /api/sets/{set_id}/shopping-list `set.total` with the actual card list used (or reconcile with owned/missing counts) so the invariant `missing_count + owned == total` holds — currently secret rares beyond `cardCount.official` can push missing_count above total."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 2382 lines — well past the 700-line split guideline. Iteration 9 added ~370 more lines (sealed, shopping-list, COTD, leaderboards, grading, safety). Recommend splitting into modules (sealed, sets, leaderboards, grading, marketplace/safety) soon.",
+    "GET /api/leaderboards/weekly does an N+1 pattern: for every user in db.users it runs two async aggregations on price_history. Fine at test scale, but will not scale — consider batching or precomputing snapshots.",
+    "GET /api/sets/{set_id}/shopping-list fires N parallel _fetch_card calls (one per card in set, up to ~200) on every request. TCGdex retry helper mitigates flakiness but still expensive; consider caching per-set card details.",
+    "SEALED_CATALOG is hardcoded in-file (14 items) — fine as MVP, but note this is not persisted/editable via any admin endpoint."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_pokevault_v9_sealed_shoppinglist_cotd_leaderboards_grading_safety.py (new)"
+  ],
+  "success_rate": {
+    "backend": "100% (169/169 full suite, 12/12 new iteration-9 tests)",
+    "frontend": "not tested (out of scope)"
+  },
+  "seed_data_creation": "None new. Uses per-worker seed users from conftest.py. Tests clean their own collection, sealed_collection, and listings docs to avoid cross-test bleed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All 9 new iteration-9 endpoints verified end-to-end. (1) GET /api/sealed/catalog returns 14 items with kinds ETB/Booster Box/Bundle/Booster Pack/Promo Pack; ?kind=ETB filters correctly and gain_pct is computed. (2) GET /api/sealed/collection returns empty {items:[], total_cost:0} baseline. (3) POST /api/sealed/collection with sealed_id=seal-sv08-etb price=45 returns {entry_id,status:'added'} and subsequent GET shows cost=45, value=55 (matches catalog market). Bad sealed_id → 404. (4) DELETE /api/sealed/collection/{entry_id} → {status:'removed'} and second delete → 404. (5) GET /api/sets/swsh1/shopping-list returns full shape {set:{id,name,total}, missing_count, estimated_cost, missing:[{card_id,buy_links,cheapest_listing,...}]}; adding swsh1-25 via /api/collection reduces missing_count by exactly 1 and removes it from missing[]. NOTE: baseline missing_count (e.g. 214) can exceed set.total (e.g. 202) because TCGdex returns secret rares beyond the official count — recorded as minor issue. (6) GET /api/card-of-the-day: empty collection → {card:null, reason:'empty_collection'}; after adding a card returns {card:{card_id,name,history:[],change_pct,...}, date:'YYYY-MM-DD'} and is deterministic across two calls same day. (7) GET /api/leaderboards/weekly (no auth) returns {top_value:[], top_gainers:[], generated_at}; users with 0 cards do NOT appear; users with hide_from_leaderboard:true are excluded even after adding cards (verified by flipping DB flag). (8) GET /api/grading/population/swsh1-25 returns {card_id,name,raw_market,total_graded=10000,distribution:{'10','9','8','7','6','5-'},values:{...},note}; nonexistent card → 404. (9) GET /api/listings/{id}/safety on a listing priced at 10% of market returns verdict='risky', score>=40 (observed 63, includes very_low_price + new_seller + condition_mismatch flags), each flag has {code,severity,message}; missing listing → 404. Iteration-8 tests (achievements/scan-bulk/buy_links) still 5/5 green. Full run: 169/169 in 102s.",
+  "rca_of_issue": "N/A — no bugs found. Only a minor spec-vs-behavior mismatch on shopping-list total noted above."
+}

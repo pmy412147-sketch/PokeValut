@@ -37,6 +37,7 @@ export default function Home() {
   const [refreshing, setRefreshing] = useState(false);
   const [tf, setTf] = useState<Timeframe>("1M");
   const [series, setSeries] = useState<{ value: number }[]>([]);
+  const [cotd, setCotd] = useState<any | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -47,6 +48,15 @@ export default function Home() {
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  }, []);
+
+  const loadCotd = useCallback(async () => {
+    try {
+      const r = await api.getCardOfTheDay();
+      setCotd(r?.card || null);
+    } catch {
+      setCotd(null);
     }
   }, []);
 
@@ -63,7 +73,8 @@ export default function Home() {
     useCallback(() => {
       load();
       loadSeries();
-    }, [load, loadSeries]),
+      loadCotd();
+    }, [load, loadSeries, loadCotd]),
   );
 
   useEffect(() => {
@@ -283,6 +294,82 @@ export default function Home() {
               </TouchableOpacity>
             </View>
 
+            <View style={styles.quickRow}>
+              <TouchableOpacity
+                testID="quick-sealed"
+                style={styles.quickBtn}
+                onPress={() => router.push("/sealed")}
+              >
+                <Ionicons name="cube" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Sealed</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="quick-leaderboards"
+                style={styles.quickBtn}
+                onPress={() => router.push("/leaderboards")}
+              >
+                <Ionicons name="trophy" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Ranks</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="quick-achievements"
+                style={styles.quickBtn}
+                onPress={() => router.push("/achievements")}
+              >
+                <Ionicons name="medal" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Badges</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="quick-bulk"
+                style={styles.quickBtn}
+                onPress={() => router.push("/bulk-scan")}
+              >
+                <Ionicons name="albums" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Bulk</Text>
+              </TouchableOpacity>
+            </View>
+
+            {cotd && (
+              <TouchableOpacity
+                onPress={() => router.push(`/card/${cotd.card_id}`)}
+                style={styles.cotdCard}
+                testID="cotd-card"
+                activeOpacity={0.85}
+              >
+                <View style={styles.cotdRibbon}>
+                  <Ionicons name="star" size={12} color={colors.onBrandPrimary} />
+                  <Text style={styles.cotdRibbonText}>CARD OF THE DAY</Text>
+                </View>
+                {cotd.image ? (
+                  <Image source={{ uri: cotd.image }} style={styles.cotdImg} />
+                ) : (
+                  <View style={[styles.cotdImg, { backgroundColor: colors.surfaceTertiary }]} />
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cotdName} numberOfLines={1}>{cotd.name}</Text>
+                  <Text style={styles.cotdMeta} numberOfLines={1}>
+                    {cotd.set_name} · #{cotd.number}
+                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: 4 }}>
+                    <Text style={styles.cotdPrice}>{format(cotd.price || 0)}</Text>
+                    {typeof cotd.change_pct === "number" && (
+                      <Text
+                        style={{
+                          color: cotd.change_pct >= 0 ? colors.success : colors.error,
+                          fontWeight: "700",
+                          fontSize: 12,
+                        }}
+                      >
+                        {cotd.change_pct >= 0 ? "+" : ""}
+                        {cotd.change_pct}%
+                      </Text>
+                    )}
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+              </TouchableOpacity>
+            )}
+
             {data.movers?.length > 0 ? (
               <View style={{ marginTop: spacing.xl }}>
                 <View style={styles.sectionHeader}>
@@ -487,6 +574,41 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   moverPrice: { color: colors.onSurfaceSecondary, fontSize: 12 },
+  cotdCard: {
+    marginHorizontal: spacing.xl,
+    marginTop: spacing.lg,
+    padding: spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.brand,
+    overflow: "hidden",
+  },
+  cotdRibbon: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    backgroundColor: colors.brand,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderBottomRightRadius: radius.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  cotdRibbonText: {
+    color: colors.onBrandPrimary,
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
+  cotdImg: { width: 54, height: 76, borderRadius: 4, backgroundColor: colors.surfaceTertiary },
+  cotdName: { color: colors.onSurface, fontWeight: "700", fontSize: 15, marginTop: spacing.md },
+  cotdMeta: { color: colors.onSurfaceSecondary, fontSize: 11, marginTop: 2 },
+  cotdPrice: { color: colors.brand, fontWeight: "800", fontSize: 15 },
   primaryCta: {
     marginTop: spacing.lg,
     backgroundColor: colors.brand,

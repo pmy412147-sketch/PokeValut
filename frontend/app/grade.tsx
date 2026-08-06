@@ -15,7 +15,7 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
@@ -40,12 +40,14 @@ export default function GradeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { format } = useCurrency();
+  const { card_id } = useLocalSearchParams<{ card_id?: string }>();
   const cameraRef = useRef<any>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [grading, setGrading] = useState(false);
   const [result, setResult] = useState<GradeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [population, setPopulation] = useState<any | null>(null);
 
   useEffect(() => {
     if (permission && !permission.granted && permission.canAskAgain) {
@@ -53,13 +55,21 @@ export default function GradeScreen() {
     }
   }, [permission, requestPermission]);
 
+  useEffect(() => {
+    if (card_id) {
+      api.getGradingPopulation(String(card_id))
+        .then((r) => setPopulation(r))
+        .catch(() => {});
+    }
+  }, [card_id]);
+
   const doGrade = async (b64: string) => {
     setGrading(true);
     setError(null);
     setResult(null);
     setPreview(`data:image/jpeg;base64,${b64}`);
     try {
-      const r = await api.gradeCard(b64);
+      const r = await api.gradeCard(b64, card_id ? String(card_id) : undefined);
       setResult(r);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e: any) {
@@ -204,6 +214,42 @@ export default function GradeScreen() {
                   </Text>
                 </View>
               ) : null}
+
+              {population && (
+                <View style={styles.populationCard}>
+                  <Text style={styles.populationTitle}>PSA population estimate</Text>
+                  <Text style={styles.populationSub}>
+                    ~{population.total_graded.toLocaleString()} cards graded
+                  </Text>
+                  {(["10", "9", "8", "7", "6", "5-"] as const).map((g) => {
+                    const count = population.distribution[g] || 0;
+                    const pct = (count / Math.max(1, population.total_graded)) * 100;
+                    const val = population.values[g] || 0;
+                    return (
+                      <View key={g} style={styles.popRow}>
+                        <View style={styles.popGrade}>
+                          <Text style={styles.popGradeText}>PSA {g}</Text>
+                        </View>
+                        <View style={styles.popBarWrap}>
+                          <View
+                            style={[
+                              styles.popBar,
+                              { width: `${Math.min(100, pct * 2)}%` },
+                            ]}
+                          />
+                        </View>
+                        <Text style={styles.popCount}>
+                          {count.toLocaleString()}
+                        </Text>
+                        <Text style={styles.popValue}>{format(val)}</Text>
+                      </View>
+                    );
+                  })}
+                  <Text style={styles.populationNote}>
+                    ℹ️ Heuristic estimate. Real PSA GemRate data requires paid provider.
+                  </Text>
+                </View>
+              )}
 
               <Text style={styles.disclaimer}>
                 ⚠️ This is an AI estimate for reference only. Final grading requires professional
@@ -459,6 +505,73 @@ const styles = StyleSheet.create({
   },
   valueAmt: { color: colors.onSurface, fontSize: 32, fontWeight: "700" },
   valueHint: { color: colors.muted, fontSize: 11, textAlign: "center" },
+  populationCard: {
+    padding: spacing.lg,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSecondary,
+    gap: spacing.sm,
+  },
+  populationTitle: {
+    color: colors.onSurface,
+    fontWeight: "700",
+    fontSize: 14,
+  },
+  populationSub: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 11,
+    marginBottom: spacing.sm,
+  },
+  popRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  popGrade: {
+    width: 46,
+    paddingVertical: 3,
+    paddingHorizontal: 6,
+    borderRadius: 4,
+    backgroundColor: colors.brand,
+    alignItems: "center",
+  },
+  popGradeText: {
+    color: colors.onBrandPrimary,
+    fontWeight: "800",
+    fontSize: 10,
+  },
+  popBarWrap: {
+    flex: 1,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.surfaceTertiary,
+    overflow: "hidden",
+  },
+  popBar: {
+    height: "100%",
+    backgroundColor: colors.brand,
+  },
+  popCount: {
+    width: 60,
+    color: colors.onSurfaceSecondary,
+    fontSize: 11,
+    textAlign: "right",
+    fontWeight: "600",
+  },
+  popValue: {
+    width: 60,
+    color: colors.brand,
+    fontSize: 11,
+    textAlign: "right",
+    fontWeight: "800",
+  },
+  populationNote: {
+    color: colors.muted,
+    fontSize: 10,
+    marginTop: spacing.sm,
+    fontStyle: "italic",
+  },
   disclaimer: {
     color: colors.muted,
     fontSize: 11,

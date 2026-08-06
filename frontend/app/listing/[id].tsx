@@ -27,11 +27,16 @@ export default function ListingDetail() {
   const { user: me } = useAuth();
   const [l, setL] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [safety, setSafety] = useState<any | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
     try {
       setL(await api.getListing(String(id)));
+    } catch {}
+    try {
+      const s = await api.getListingSafety(String(id));
+      setSafety(s);
     } catch {}
     setLoading(false);
   }, [id]);
@@ -118,6 +123,60 @@ export default function ListingDetail() {
           {l.description ? (
             <MetaRow icon="document-text-outline" label="Description" value={l.description} />
           ) : null}
+
+          {safety && (
+            <View
+              style={[
+                styles.safetyCard,
+                safety.verdict === "safe" && { borderColor: colors.success, backgroundColor: "rgba(16,185,129,0.08)" },
+                safety.verdict === "caution" && { borderColor: "#F59E0B", backgroundColor: "rgba(245,158,11,0.08)" },
+                safety.verdict === "risky" && { borderColor: colors.error, backgroundColor: "rgba(239,68,68,0.10)" },
+              ]}
+              testID="listing-safety"
+            >
+              <View style={styles.safetyHeader}>
+                <Ionicons
+                  name={
+                    safety.verdict === "safe"
+                      ? "shield-checkmark"
+                      : safety.verdict === "caution"
+                      ? "warning"
+                      : "alert-circle"
+                  }
+                  size={20}
+                  color={
+                    safety.verdict === "safe"
+                      ? colors.success
+                      : safety.verdict === "caution"
+                      ? "#F59E0B"
+                      : colors.error
+                  }
+                />
+                <Text style={styles.safetyTitle}>
+                  Safety check: {safety.verdict.toUpperCase()}
+                </Text>
+                <Text style={styles.safetyScore}>{safety.score}/100</Text>
+              </View>
+              {safety.flags.length === 0 ? (
+                <Text style={styles.safetyClean}>No red flags detected. Listing looks legitimate.</Text>
+              ) : (
+                safety.flags.map((f: any, i: number) => (
+                  <View key={i} style={styles.flag}>
+                    <View
+                      style={[
+                        styles.flagDot,
+                        {
+                          backgroundColor:
+                            f.severity === "high" ? colors.error : f.severity === "medium" ? "#F59E0B" : colors.muted,
+                        },
+                      ]}
+                    />
+                    <Text style={styles.flagText}>{f.message}</Text>
+                  </View>
+                ))
+              )}
+            </View>
+          )}
 
           {/* Seller */}
           <TouchableOpacity
@@ -296,4 +355,50 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   primaryBtnText: { color: colors.onBrandPrimary, fontWeight: "700", fontSize: 15 },
+  safetyCard: {
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    gap: 6,
+  },
+  safetyHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  safetyTitle: {
+    flex: 1,
+    color: colors.onSurface,
+    fontWeight: "800",
+    fontSize: 13,
+    letterSpacing: 0.4,
+  },
+  safetyScore: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  safetyClean: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 12,
+    marginTop: 4,
+  },
+  flag: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    marginTop: 4,
+  },
+  flagDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginTop: 5,
+  },
+  flagText: {
+    flex: 1,
+    color: colors.onSurface,
+    fontSize: 12,
+    lineHeight: 17,
+  },
 });

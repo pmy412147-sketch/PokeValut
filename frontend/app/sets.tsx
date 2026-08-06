@@ -63,7 +63,12 @@ export default function SetsProgress() {
           keyExtractor={(item) => item.set_id}
           contentContainerStyle={{ padding: spacing.xl, gap: spacing.md }}
           renderItem={({ item }) => (
-            <View style={styles.card} testID={`set-progress-${item.set_id}`}>
+            <TouchableOpacity
+              style={styles.card}
+              testID={`set-progress-${item.set_id}`}
+              onPress={() => router.push(`/set/${item.set_id}`)}
+              activeOpacity={0.85}
+            >
               <View style={styles.rowTop}>
                 {item.logo ? (
                   <Image source={{ uri: item.logo }} style={styles.logo} />
@@ -80,6 +85,7 @@ export default function SetsProgress() {
                     {item.owned} / {item.total || "?"} · {item.pct}%
                   </Text>
                 </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.muted} />
               </View>
               <View style={styles.barTrack}>
                 <View
@@ -89,7 +95,7 @@ export default function SetsProgress() {
                   ]}
                 />
               </View>
-            </View>
+            </TouchableOpacity>
           )}
         />
       )}

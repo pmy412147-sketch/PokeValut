@@ -34,6 +34,9 @@ export default function Scan() {
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkQueue, setBulkQueue] = useState<ScanResult[]>([]);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     if (permission && !permission.granted && permission.canAskAgain) {
@@ -49,12 +52,41 @@ export default function Scan() {
       const r = await api.scan(b64);
       setResult(r);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // Bulk mode: auto-queue matched result and reset for next scan
+      if (bulkMode && r?.best_match) {
+        setBulkQueue((prev) => [...prev, r]);
+        setTimeout(() => setResult(null), 1200);
+      }
     } catch (e: any) {
       setError(e?.message || "Recognition failed");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setScanning(false);
     }
+  };
+
+  const finishBulk = async () => {
+    if (bulkQueue.length === 0) {
+      setBulkMode(false);
+      return;
+    }
+    setAdding(true);
+    let ok = 0;
+    for (const r of bulkQueue) {
+      try {
+        await api.addToCollection({
+          card_id: r.best_match.card_id,
+          condition: "NM",
+          quantity: 1,
+        });
+        ok += 1;
+      } catch {}
+    }
+    setAdding(false);
+    setBulkQueue([]);
+    setBulkMode(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    router.replace("/(tabs)/collection");
   };
 
   const captureFromCamera = async () => {
@@ -142,12 +174,55 @@ export default function Scan() {
           <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
             <Ionicons name="chevron-back" size={24} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.topTitle}>Scan card</Text>
+          <TouchableOpacity
+            onPress={() => {
+              setBulkMode(!bulkMode);
+              setBulkQueue([]);
+              setResult(null);
+              Haptics.selectionAsync();
+            }}
+            style={[styles.bulkToggle, bulkMode && styles.bulkToggleOn]}
+            testID="bulk-toggle"
+          >
+            <Ionicons
+              name={bulkMode ? "layers" : "layers-outline"}
+              size={16}
+              color={bulkMode ? colors.onBrandPrimary : colors.onSurface}
+            />
+            <Text style={[styles.bulkToggleText, bulkMode && { color: colors.onBrandPrimary }]}>
+              {bulkMode ? `Bulk (${bulkQueue.length})` : "Bulk"}
+            </Text>
+          </TouchableOpacity>
           <TouchableOpacity onPress={pickFromLibrary} style={styles.iconBtn}>
             <Ionicons name="images-outline" size={22} color={colors.onSurface} />
           </TouchableOpacity>
         </View>
       </SafeAreaView>
+
+      {/* Live overlay HUD (AR-style) showing recognition result over reticle */}
+      {result?.best_match && !bulkMode && (
+        <View pointerEvents="none" style={styles.arOverlay}>
+          <View style={styles.arChip}>
+            <View style={styles.arDot} />
+            <Text style={styles.arChipText} numberOfLines={1}>
+              {result.best_match.name} · {result.best_match.price != null ? `€${result.best_match.price.toFixed(2)}` : "—"}
+              {" · "}
+              {Math.round((result.recognition?.confidence ?? 0) * 100)}%
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {bulkMode && result?.best_match && (
+        <View pointerEvents="none" style={styles.arOverlay}>
+          <View style={[styles.arChip, { backgroundColor: colors.success }]}>
+            <Ionicons name="checkmark" size={14} color={colors.onBrandPrimary} />
+            <Text style={styles.arChipText}>
+              Queued: {result.best_match.name}
+            </Text>
+          </View>
+        </View>
+      )}
 
       {/* Targeting reticle */}
       <View pointerEvents="none" style={styles.reticleWrap}>
@@ -162,12 +237,31 @@ export default function Scan() {
 
       {/* Bottom sheet-like result */}
       <SafeAreaView style={styles.bottom} edges={["bottom"]}>
+        {bulkMode && bulkQueue.length > 0 && !scanning && (
+          <TouchableOpacity
+            onPress={finishBulk}
+            style={styles.finishBulkBtn}
+            disabled={adding}
+            testID="finish-bulk"
+          >
+            {adding ? (
+              <ActivityIndicator color={colors.onBrandPrimary} />
+            ) : (
+              <>
+                <Ionicons name="checkmark-circle" size={18} color={colors.onBrandPrimary} />
+                <Text style={styles.finishBulkText}>
+                  Add {bulkQueue.length} cards to collection
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        )}
         {scanning ? (
           <View style={styles.resultCard}>
             <ActivityIndicator color={colors.brand} />
             <Text style={styles.resultTitle}>Identifying card…</Text>
           </View>
-        ) : result ? (
+        ) : result && !bulkMode ? (
           <ResultView result={result} onDismiss={() => setResult(null)} />
         ) : error ? (
           <View style={styles.resultCard}>
@@ -320,6 +414,75 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     letterSpacing: 0.4,
+  },
+  bulkToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    height: 36,
+    borderRadius: radius.pill,
+    backgroundColor: "rgba(23,23,23,0.7)",
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  bulkToggleOn: {
+    backgroundColor: colors.brand,
+    borderColor: colors.brand,
+  },
+  bulkToggleText: {
+    color: colors.onSurface,
+    fontWeight: "700",
+    fontSize: 12,
+  },
+  arOverlay: {
+    position: "absolute",
+    top: "35%",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    pointerEvents: "none",
+  },
+  arChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.brand,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    maxWidth: 320,
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  arDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.onBrandPrimary,
+  },
+  arChipText: {
+    color: colors.onBrandPrimary,
+    fontWeight: "700",
+    fontSize: 13,
+  },
+  finishBulkBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: colors.brand,
+    paddingVertical: spacing.md,
+    borderRadius: radius.pill,
+    marginBottom: spacing.md,
+    marginHorizontal: spacing.lg,
+  },
+  finishBulkText: {
+    color: colors.onBrandPrimary,
+    fontWeight: "700",
+    fontSize: 14,
   },
   reticleWrap: {
     flex: 1,

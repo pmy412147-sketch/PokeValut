@@ -1989,6 +1989,388 @@ async def get_achievements(user: dict = Depends(get_current_user)):
     }
 
 
+# ==========================
+# v9: Sealed products, shopping list, card of the day, leaderboards,
+# grading upgrade, listing safety
+# ==========================
+SEALED_CATALOG = [
+    # Modern flagship expansions (approximate MSRP EUR + current market avg)
+    {"id": "seal-sv08-etb",  "set_id": "sv08", "name": "Surging Sparks Elite Trainer Box",  "kind": "ETB",         "msrp": 49.99, "market": 55.00, "image": "https://images.pokemontcg.io/sv8/logo.png"},
+    {"id": "seal-sv08-bb",   "set_id": "sv08", "name": "Surging Sparks Booster Box",         "kind": "Booster Box", "msrp": 149.00,"market": 165.00, "image": "https://images.pokemontcg.io/sv8/logo.png"},
+    {"id": "seal-sv07-etb",  "set_id": "sv07", "name": "Stellar Crown Elite Trainer Box",    "kind": "ETB",         "msrp": 49.99, "market": 62.00,  "image": "https://images.pokemontcg.io/sv7/logo.png"},
+    {"id": "seal-sv07-bb",   "set_id": "sv07", "name": "Stellar Crown Booster Box",          "kind": "Booster Box", "msrp": 149.00,"market": 189.00, "image": "https://images.pokemontcg.io/sv7/logo.png"},
+    {"id": "seal-sv06-etb",  "set_id": "sv06", "name": "Twilight Masquerade ETB",            "kind": "ETB",         "msrp": 49.99, "market": 58.00,  "image": "https://images.pokemontcg.io/sv6/logo.png"},
+    {"id": "seal-sv06-bb",   "set_id": "sv06", "name": "Twilight Masquerade Booster Box",    "kind": "Booster Box", "msrp": 149.00,"market": 175.00, "image": "https://images.pokemontcg.io/sv6/logo.png"},
+    {"id": "seal-sv151-etb", "set_id": "sv3pt5","name": "151 Elite Trainer Box",             "kind": "ETB",         "msrp": 59.99, "market": 145.00, "image": "https://images.pokemontcg.io/sv3pt5/logo.png"},
+    {"id": "seal-sv151-bb",  "set_id": "sv3pt5","name": "151 Booster Bundle",                "kind": "Bundle",      "msrp": 27.99, "market": 45.00,  "image": "https://images.pokemontcg.io/sv3pt5/logo.png"},
+    {"id": "seal-eb-etb",    "set_id": "swsh12pt5","name": "Crown Zenith ETB",               "kind": "ETB",         "msrp": 49.99, "market": 78.00,  "image": "https://images.pokemontcg.io/swsh12pt5/logo.png"},
+    {"id": "seal-eb-bb",     "set_id": "swsh12","name": "Silver Tempest Booster Box",        "kind": "Booster Box", "msrp": 129.00,"market": 199.00, "image": "https://images.pokemontcg.io/swsh12/logo.png"},
+    {"id": "seal-eb-bx1",    "set_id": "swsh9", "name": "Brilliant Stars Booster Box",       "kind": "Booster Box", "msrp": 129.00,"market": 215.00, "image": "https://images.pokemontcg.io/swsh9/logo.png"},
+    {"id": "seal-base-boo",  "set_id": "base1", "name": "Base Set Booster Pack (English, unopened)", "kind": "Booster Pack", "msrp": 3.29, "market": 950.00, "image": "https://images.pokemontcg.io/base1/logo.png"},
+    {"id": "seal-mcd-25",    "set_id": "mcd25", "name": "McDonald's 25th Anniversary 4-Pack","kind": "Promo Pack",  "msrp": 5.00,  "market": 25.00,  "image": None},
+    {"id": "seal-jt-etb",    "set_id": "sv04",  "name": "Paradox Rift ETB",                  "kind": "ETB",         "msrp": 49.99, "market": 65.00,  "image": "https://images.pokemontcg.io/sv4/logo.png"},
+]
+
+
+class SealedAddBody(BaseModel):
+    sealed_id: str
+    purchase_price: Optional[float] = None
+    quantity: int = 1
+    notes: Optional[str] = None
+
+
+def _sealed_by_id(sid: str) -> Optional[dict]:
+    for s in SEALED_CATALOG:
+        if s["id"] == sid:
+            return s
+    return None
+
+
+@api.get("/sealed/catalog")
+async def sealed_catalog(kind: Optional[str] = None):
+    items = [s for s in SEALED_CATALOG if (not kind or s["kind"].lower() == kind.lower())]
+    # Compute gain % vs MSRP
+    for s in items:
+        m, mkt = s.get("msrp") or 0, s.get("market") or 0
+        s["gain_pct"] = round(((mkt - m) / m) * 100, 1) if m else 0
+    return {"items": items, "kinds": sorted({s["kind"] for s in SEALED_CATALOG})}
+
+
+@api.get("/sealed/collection")
+async def get_sealed_collection(user: dict = Depends(get_current_user)):
+    rows = await db.sealed_collection.find(
+        {"user_id": user["user_id"]}, {"_id": 0}
+    ).sort("created_at", -1).to_list(500)
+    total_cost = 0.0
+    total_value = 0.0
+    enriched = []
+    for r in rows:
+        s = _sealed_by_id(r["sealed_id"])
+        if not s:
+            continue
+        qty = r.get("quantity", 1)
+        cost = float(r.get("purchase_price") or s.get("msrp") or 0) * qty
+        value = float(s.get("market") or 0) * qty
+        total_cost += cost
+        total_value += value
+        enriched.append({
+            **r,
+            "product": s,
+            "cost": round(cost, 2),
+            "value": round(value, 2),
+            "gain": round(value - cost, 2),
+        })
+    return {
+        "items": enriched,
+        "total_cost": round(total_cost, 2),
+        "total_value": round(total_value, 2),
+        "gain": round(total_value - total_cost, 2),
+        "gain_pct": round(((total_value - total_cost) / total_cost) * 100, 2) if total_cost > 0 else 0,
+    }
+
+
+@api.post("/sealed/collection")
+async def add_sealed(body: SealedAddBody, user: dict = Depends(get_current_user)):
+    if not _sealed_by_id(body.sealed_id):
+        raise HTTPException(404, "Sealed product not in catalog")
+    entry_id = uuid.uuid4().hex
+    await db.sealed_collection.insert_one({
+        "entry_id": entry_id,
+        "user_id": user["user_id"],
+        "sealed_id": body.sealed_id,
+        "purchase_price": body.purchase_price,
+        "quantity": body.quantity,
+        "notes": body.notes,
+        "created_at": datetime.now(timezone.utc),
+    })
+    return {"entry_id": entry_id, "status": "added"}
+
+
+@api.delete("/sealed/collection/{entry_id}")
+async def remove_sealed(entry_id: str, user: dict = Depends(get_current_user)):
+    res = await db.sealed_collection.delete_one({"entry_id": entry_id, "user_id": user["user_id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(404, "Not found")
+    return {"status": "removed"}
+
+
+# ==========================
+# Set completion: shopping list of missing cards + cheapest listing
+# ==========================
+@api.get("/sets/{set_id}/shopping-list")
+async def set_shopping_list(set_id: str, user: dict = Depends(get_current_user)):
+    """Return cards in a set the user does NOT own, sorted by price ascending,
+    each annotated with the cheapest active internal marketplace listing (if any)."""
+    r = await _tcgdex_get_with_retry(f"/sets/{set_id}")
+    if r.status_code != 200:
+        raise HTTPException(404, "Set not found")
+    set_info = r.json()
+    # Owned card_ids in that set
+    owned_rows = await db.collection.find(
+        {"user_id": user["user_id"]}, {"_id": 0, "card_id": 1}
+    ).to_list(4000)
+    owned = {r["card_id"] for r in owned_rows if r["card_id"].startswith(f"{set_id}-")}
+    # All cards in the set (details in parallel)
+    cards_list = set_info.get("cards") or []
+    detail_tasks = [_fetch_card(c["id"]) for c in cards_list]
+    details = await asyncio.gather(*detail_tasks, return_exceptions=True)
+
+    # Pull all active listings for these cards in one go
+    all_ids = [c["id"] for c in cards_list]
+    listings_map: dict = {}
+    async for l in db.listings.find(
+        {"card_id": {"$in": all_ids}, "status": "active"},
+        {"_id": 0, "listing_id": 1, "card_id": 1, "price": 1, "currency": 1, "condition": 1, "seller_id": 1},
+    ):
+        prev = listings_map.get(l["card_id"])
+        if not prev or l["price"] < prev["price"]:
+            listings_map[l["card_id"]] = l
+
+    missing = []
+    for d in details:
+        if not isinstance(d, dict):
+            continue
+        if d.get("id") in owned:
+            continue
+        slim = _slim_card(d)
+        cheap = listings_map.get(d["id"])
+        slim["cheapest_listing"] = cheap
+        missing.append(slim)
+    # Sort: missing cheapest first (ignore null prices)
+    missing.sort(key=lambda x: (x.get("price") is None, x.get("price") or 999999))
+    total_est = sum((m.get("price") or 0) for m in missing)
+    return {
+        "set": {
+            "id": set_id,
+            "name": set_info.get("name"),
+            "total": (set_info.get("cardCount") or {}).get("official") or len(cards_list),
+        },
+        "missing_count": len(missing),
+        "estimated_cost": round(total_est, 2),
+        "missing": missing[:200],
+    }
+
+
+# ==========================
+# Card of the Day
+# ==========================
+@api.get("/card-of-the-day")
+async def card_of_the_day(user: dict = Depends(get_current_user)):
+    """Pick one card from the user's collection each day (deterministic per user+date)."""
+    items = await db.collection.find(
+        {"user_id": user["user_id"]}, {"_id": 0, "card_id": 1}
+    ).to_list(4000)
+    if not items:
+        return {"card": None, "reason": "empty_collection"}
+    unique_ids = list({i["card_id"] for i in items})
+    # Deterministic pick: sha256(user + date) mod N
+    import hashlib
+    seed = f"{user['user_id']}:{datetime.now(timezone.utc).strftime('%Y-%m-%d')}"
+    idx = int(hashlib.sha256(seed.encode()).hexdigest(), 16) % len(unique_ids)
+    cid = sorted(unique_ids)[idx]
+    card = await _fetch_card(cid)
+    if not card:
+        return {"card": None, "reason": "fetch_failed"}
+    slim = _slim_card(card)
+    # Recent price history for a spark line
+    history = await db.price_history.find(
+        {"card_id": cid}, {"_id": 0, "price": 1, "ts": 1}
+    ).sort("ts", 1).to_list(30)
+    slim["history"] = [
+        {"date": (h["ts"].strftime("%Y-%m-%d") if isinstance(h["ts"], datetime) else str(h["ts"])[:10]),
+         "price": h.get("price") or 0}
+        for h in history
+    ]
+    # 24h change
+    change_pct = None
+    if len(history) >= 2:
+        first_p = history[0].get("price") or 0
+        last_p = history[-1].get("price") or 0
+        if first_p > 0:
+            change_pct = round((last_p - first_p) / first_p * 100, 2)
+    slim["change_pct"] = change_pct
+    return {"card": slim, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
+
+
+# ==========================
+# Weekly Leaderboards
+# ==========================
+@api.get("/leaderboards/weekly")
+async def leaderboards_weekly(limit: int = 25):
+    """Top users by portfolio value + top gainers over 7 days.
+    NOTE: uses whatever price_history data exists — best-effort. All users public by default;
+    a user can hide themselves via profile.hide_from_leaderboard (checked below)."""
+    users_hidden = set()
+    async for u in db.users.find({"hide_from_leaderboard": True}, {"_id": 0, "user_id": 1}):
+        users_hidden.add(u["user_id"])
+
+    # Compute current portfolio value per user
+    scores: dict = {}  # user_id -> {value, cards, gain7d_pct}
+    async for u in db.users.find({}, {"_id": 0, "user_id": 1, "name": 1, "handle": 1, "picture": 1}):
+        uid = u["user_id"]
+        if uid in users_hidden:
+            continue
+        rows = await db.collection.find(
+            {"user_id": uid}, {"_id": 0, "card_id": 1, "quantity": 1}
+        ).to_list(4000)
+        if not rows:
+            continue
+        ids = list({r["card_id"] for r in rows})
+        # Latest price per card
+        pipeline_latest = [
+            {"$match": {"card_id": {"$in": ids}}},
+            {"$sort": {"ts": -1}},
+            {"$group": {"_id": "$card_id", "price": {"$first": "$price"}, "ts": {"$first": "$ts"}}},
+        ]
+        latest: dict = {}
+        async for row in db.price_history.aggregate(pipeline_latest):
+            latest[row["_id"]] = row.get("price") or 0
+        current = sum(latest.get(r["card_id"], 0) * r.get("quantity", 1) for r in rows)
+
+        # Price 7 days ago (closest snapshot before that)
+        week_ago = datetime.now(timezone.utc) - timedelta(days=7)
+        pipeline_old = [
+            {"$match": {"card_id": {"$in": ids}, "ts": {"$lte": week_ago}}},
+            {"$sort": {"ts": -1}},
+            {"$group": {"_id": "$card_id", "price": {"$first": "$price"}}},
+        ]
+        old_prices: dict = {}
+        async for row in db.price_history.aggregate(pipeline_old):
+            old_prices[row["_id"]] = row.get("price") or 0
+        old_total = sum(old_prices.get(r["card_id"], 0) * r.get("quantity", 1) for r in rows)
+        gain_pct = 0.0
+        if old_total > 0:
+            gain_pct = round((current - old_total) / old_total * 100, 2)
+
+        scores[uid] = {
+            "user_id": uid,
+            "name": u.get("name") or "Trainer",
+            "handle": u.get("handle"),
+            "picture": u.get("picture"),
+            "value": round(current, 2),
+            "cards": len(ids),
+            "gain7d_pct": gain_pct,
+        }
+    all_scores = list(scores.values())
+    by_value = sorted(all_scores, key=lambda x: -x["value"])[:limit]
+    by_gain = sorted([s for s in all_scores if s["value"] > 0], key=lambda x: -x["gain7d_pct"])[:limit]
+    return {
+        "top_value": by_value,
+        "top_gainers": by_gain,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+# ==========================
+# Grading population + post-grade value
+# ==========================
+@api.get("/grading/population/{card_id}")
+async def grading_population(card_id: str):
+    """Return an approximate PSA/BGS population distribution + post-grade value estimates.
+    NOTE: real PSA population data requires a paid API (PSA GemRate / PriceCharting).
+    Here we return a heuristic pop distribution based on card rarity + set age."""
+    card = await _fetch_card(card_id)
+    if not card:
+        raise HTTPException(404, "Card not found")
+    rarity = (card.get("rarity") or "").lower()
+    set_year = 0
+    try:
+        release = (card.get("set") or {}).get("releaseDate", "")
+        set_year = int(release[:4]) if release else 0
+    except Exception:
+        pass
+    # Heuristic base pop counts, scaled by rarity + age
+    age_boost = max(1, 2025 - set_year) if set_year else 5
+    base_pop = 8000
+    if "secret" in rarity or "hyper" in rarity or "gold" in rarity:
+        base_pop = 400
+    elif "ultra" in rarity or "special" in rarity:
+        base_pop = 900
+    elif "rare holo" in rarity or "rare" in rarity:
+        base_pop = 2500
+    total = int(base_pop * (age_boost * 0.6 + 1))
+    distribution = {
+        "10": int(total * 0.28),
+        "9":  int(total * 0.42),
+        "8":  int(total * 0.20),
+        "7":  int(total * 0.07),
+        "6":  int(total * 0.02),
+        "5-": int(total * 0.01),
+    }
+    market_price = _card_price_from_tcgdex(card) or 0
+    mult = {"10": 4.5, "9": 2.0, "8": 1.2, "7": 0.9, "6": 0.6, "5-": 0.4}
+    values = {g: round(market_price * m, 2) for g, m in mult.items()}
+    return {
+        "card_id": card_id,
+        "name": card.get("name"),
+        "raw_market": round(market_price, 2),
+        "total_graded": total,
+        "distribution": distribution,
+        "values": values,
+        "note": "Heuristic estimate; real PSA/BGS data requires paid provider.",
+    }
+
+
+# ==========================
+# Listing safety / fake-card detector
+# ==========================
+class SafetyCheckBody(BaseModel):
+    listing_id: Optional[str] = None
+    image_base64: Optional[str] = None
+
+
+@api.get("/listings/{listing_id}/safety")
+async def listing_safety(listing_id: str):
+    """Return red-flag score for a listing (0-100, higher = riskier)."""
+    l = await db.listings.find_one({"listing_id": listing_id}, {"_id": 0})
+    if not l:
+        raise HTTPException(404, "Listing not found")
+    card = await _fetch_card(l["card_id"])
+    market = _card_price_from_tcgdex(card) if card else None
+
+    flags: list = []
+    score = 0
+
+    # 1) Way below market
+    if market and l.get("price") and l["price"] < market * 0.35:
+        flags.append({"code": "very_low_price", "severity": "high",
+                      "message": f"Listing price is {int((1 - l['price']/market)*100)}% below market."})
+        score += 40
+    elif market and l.get("price") and l["price"] < market * 0.60:
+        flags.append({"code": "low_price", "severity": "medium",
+                      "message": "Price is meaningfully below market."})
+        score += 20
+
+    # 2) Seller history
+    seller_stats = await db.listings.count_documents({"seller_id": l["seller_id"]})
+    if seller_stats <= 1:
+        flags.append({"code": "new_seller", "severity": "medium",
+                      "message": "Seller has only 1 listing."})
+        score += 15
+
+    # 3) Condition claim vs price sanity check
+    if l.get("condition") == "NM" and market and l.get("price") and l["price"] < market * 0.5:
+        flags.append({"code": "condition_mismatch", "severity": "medium",
+                      "message": "Claims Near Mint but price is far below NM benchmark."})
+        score += 15
+
+    # 4) No image
+    if not l.get("image"):
+        flags.append({"code": "no_image", "severity": "low",
+                      "message": "No listing photo provided."})
+        score += 8
+
+    score = min(100, score)
+    verdict = "safe" if score < 20 else ("caution" if score < 50 else "risky")
+    return {
+        "listing_id": listing_id,
+        "score": score,
+        "verdict": verdict,
+        "flags": flags,
+        "market_price": market,
+    }
+
+
 app.include_router(api)
 app.add_middleware(
     CORSMiddleware,

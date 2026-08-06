@@ -108,6 +108,58 @@ export const getAchievements = () =>
     total: number;
   }>("/api/achievements");
 
+// Sealed products
+export const getSealedCatalog = (kind?: string) =>
+  req<{ items: any[]; kinds: string[] }>(
+    `/api/sealed/catalog${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`,
+    { auth: false },
+  );
+export const getSealedCollection = () =>
+  req<{ items: any[]; total_cost: number; total_value: number; gain: number; gain_pct: number }>(
+    "/api/sealed/collection",
+  );
+export const addSealed = (b: {
+  sealed_id: string;
+  purchase_price?: number;
+  quantity?: number;
+  notes?: string;
+}) => req<any>("/api/sealed/collection", { method: "POST", body: JSON.stringify(b) });
+export const removeSealed = (entry_id: string) =>
+  req<any>(`/api/sealed/collection/${entry_id}`, { method: "DELETE" });
+
+// Set shopping list
+export const getSetShoppingList = (set_id: string) =>
+  req<{
+    set: { id: string; name: string; total: number };
+    missing_count: number;
+    estimated_cost: number;
+    missing: any[];
+  }>(`/api/sets/${set_id}/shopping-list`);
+
+// Card of the day
+export const getCardOfTheDay = () =>
+  req<{ card: any | null; date?: string; reason?: string }>("/api/card-of-the-day");
+
+// Leaderboards
+export const getLeaderboards = () =>
+  req<{ top_value: any[]; top_gainers: any[]; generated_at: string }>(
+    "/api/leaderboards/weekly",
+    { auth: false },
+  );
+
+// Grading population
+export const getGradingPopulation = (card_id: string) =>
+  req<any>(`/api/grading/population/${card_id}`, { auth: false });
+
+// Listing safety
+export const getListingSafety = (listing_id: string) =>
+  req<{
+    score: number;
+    verdict: "safe" | "caution" | "risky";
+    flags: { code: string; severity: string; message: string }[];
+    market_price: number | null;
+  }>(`/api/listings/${listing_id}/safety`, { auth: false });
+
 // Grading estimator
 export const gradeCard = (image_base64: string, card_id?: string) =>
   req<any>("/api/grading/estimate", {

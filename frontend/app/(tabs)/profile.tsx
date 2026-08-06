@@ -341,6 +341,20 @@ export default function Profile() {
             testID="row-achievements"
           />
           <Row
+            icon="podium-outline"
+            title="Leaderboards"
+            subtitle="Top collectors this week"
+            onPress={() => router.push("/leaderboards")}
+            testID="row-leaderboards"
+          />
+          <Row
+            icon="cube-outline"
+            title="Sealed products"
+            subtitle="Booster boxes, ETBs & bundles"
+            onPress={() => router.push("/sealed")}
+            testID="row-sealed"
+          />
+          <Row
             icon="albums-outline"
             title={t("row_bulk_scan")}
             subtitle="Scan up to 12 cards at once"

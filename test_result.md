@@ -195,3 +195,152 @@ test_plan:
 agent_communication:
     - agent: "main"
       message: "Added achievements + bulk-scan backend endpoints, improved buy_links using TCGdex real URLs, added retry helper for TCGdex. Test with existing session token. Achievements returns {stats, achievements, unlocked_count, total}. Bulk scan takes {images: [b64]} and returns {results: [{index, best_match?, recognition?, error?}]}. Note: bulk-scan may take time due to per-image AI calls; test with 2 images to keep it fast."
+
+# Iteration 9: Sealed, Set shopping list, Card of the day, Leaderboards, Grading population, Listing safety, Live scan overlay + bulk mode
+
+backend:
+  - task: "GET /api/sealed/catalog"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "14-item curated sealed product catalog with MSRP, market, gain_pct. Kind filter via query."
+  - task: "POST/GET/DELETE /api/sealed/collection"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "User's sealed collection with cost/value/gain totals."
+  - task: "GET /api/sets/{id}/shopping-list"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Returns cards in set NOT owned by user, sorted by price, with cheapest active listing annotation."
+  - task: "GET /api/card-of-the-day"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Deterministic per user+date sha256 pick from collection with history and change_pct."
+  - task: "GET /api/leaderboards/weekly"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Top value + top gainers over 7d, uses price_history aggregate. Respects users.hide_from_leaderboard."
+  - task: "GET /api/grading/population/{card_id}"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Heuristic PSA distribution + graded values by grade. Marked as heuristic in response."
+  - task: "GET /api/listings/{id}/safety"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Fake-card safety score 0-100 with flags: very_low_price, low_price, new_seller, condition_mismatch, no_image. Verdict safe/caution/risky."
+
+frontend:
+  - task: "Sealed products screen /sealed"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/sealed.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+  - task: "Set shopping list /set/[id]"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/set/[id].tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+  - task: "Leaderboards /leaderboards"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/leaderboards.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+  - task: "Card of the Day widget on home"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/home.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+  - task: "Grade screen population upgrade"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/grade.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+  - task: "Listing safety badge in listing detail"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/listing/[id].tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+  - task: "Scan bulk mode + AR overlay"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/scan.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+
+test_plan:
+  current_focus:
+    - "GET /api/sealed/catalog"
+    - "POST/GET/DELETE /api/sealed/collection"
+    - "GET /api/sets/{id}/shopping-list"
+    - "GET /api/leaderboards/weekly"
+    - "GET /api/grading/population/{card_id}"
+    - "GET /api/listings/{id}/safety"
+    - "GET /api/card-of-the-day"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    - agent: "main"
+      message: "Iteration 9: 8 new features. Backend: sealed catalog+collection, set shopping-list, card-of-the-day, leaderboards/weekly, grading/population, listings/{id}/safety. Test with existing session token. Please regress achievements + bulk scan from iteration 8. Notable: /api/leaderboards/weekly is UNAUTH; others need bearer."
