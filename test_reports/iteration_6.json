@@ -1,0 +1,42 @@
+{
+  "summary": "PokeVault v6 social posts backend testing. Added 36 new tests covering posts create/list/get/delete, likes (idempotency, counts, 404s), comments (CRUD, ordering, truncation, comment_count sync), mixed post+listing feed with follow filtering and empty-bootstrap, enrichment (card, author, no-raw-likes privacy), and auth guards. All 36 v6 tests PASS. Full-suite regression: 150 pass, 2 flaky failures in v4 (TCGdex Deals & Grading external API rate-limit under parallel load) — both PASS when rerun in isolation, matching known flakiness reported by previous iterations. No regressions attributable to v6 code. 116 legacy tests + 36 new v6 = 152 total (matches spec).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/deals, POST /api/grade (via TCGdex enrichment)", "issue": "Intermittent 500/empty responses during full-suite parallel run caused by TCGdex external API rate-limiting. Same flakiness as noted in iteration_5. Passes on isolated rerun. Non-blocking. Recommend LRU cache on _fetch_card to eliminate."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pokevault_v6_social_posts.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL (not v6-related, carry-over): Add in-memory LRU cache on _fetch_card(card_id) in server.py to reduce TCGdex fan-out. This would eliminate the 2 flaky failures under full-suite parallel load."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 1794 lines — continues to exceed the 700-line guideline. Consider splitting into modules (auth, cards, collection, social/posts, marketplace, messages, feed).",
+    "_enrich_post fetches author + card sequentially for each post. In list_posts / feed with N posts, this is O(N) sequential mongo + TCGdex round trips. For scale, batch-fetch authors ({user_id: {$in: ids}}) and dedupe card_ids before enrichment.",
+    "list_comments (line 1288) enriches each comment's author with a separate DB call per comment. For a post with many comments this is N+1. Dedupe author lookups.",
+    "DELETE /api/posts/{post_id}/comments/{comment_id} decrements comment_count even though the res.deleted_count==0 branch already returns 404. Correct behavior, but consider using an atomic findOneAndDelete + $inc to avoid the small race window between delete and $inc.",
+    "In social_feed (line 1332), the `[user['user_id']]` is appended unconditionally to followee_ids, so bootstrap check `not follows` is enough to know follows-list was empty, but the query itself still includes user's own posts via followee_ids. Documented behavior — just note the wording `follows nobody AND has no posts of their own` in the spec is a bit ambiguous vs. the actual code path (own posts are already picked up by the primary query; bootstrap only fires if both queries returned empty). Tests cover this correctly.",
+    "Known non-blocking (as flagged by prior agent, per instructions not to reflag): HANDLE_RE declared twice, @app.on_event deprecated."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_pokevault_v6_social_posts.py (NEW, 36 tests)"
+  ],
+  "success_rate": {
+    "backend": "100% for v6 tests (36/36); 98.7% full-suite (150/152) with 2 flaky (pass on isolated rerun)",
+    "frontend": "not tested (out of scope — backend only per request)"
+  },
+  "seed_data_creation": "Per-worker ephemeral users A/B/C/D seeded via direct mongo insert with bearer tokens (users fixture module-scoped, tagged with worker id + random suffix). Autouse fixture wipes posts/comments/listings/follows for these users between tests to guarantee precise counts. Full teardown at module end.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "v6 posts tests live in /app/backend/tests/test_pokevault_v6_social_posts.py. Post endpoints all use /api/posts prefix. Follow endpoint is /api/follow/{user_id} (NOT /api/users/{user_id}/follow). The 1x1 PNG base64 constant is inline. Feed test uses subset-assertion (looks for our seeded ids among returned items) to survive concurrent workers/other data. The 2 TCGdex flaky failures (v4 Deals, v4 Grading) are pre-existing, non-v6, and pass on isolated rerun. If you see them fail again, rerun individually; they are external-API-load artifacts.",
+  "rca_of_issue": "N/A — all v6 acceptance criteria pass: post validation (empty→400, text truncation 1000, image_base64 round-trip, card enrichment with price>0), like idempotency ($addToSet/$pull correctness, counts, 404 on missing post), comment CRUD (ASC ordering, comment_count in/decrement, truncation 500, owner-only delete), mixed feed (2 posts B + 1 listing B + 1 own = 4 items, sorted desc, no unfollowed C content, bootstrap for zero-follow user), enrichment integrity (raw `likes` array stripped, author has user_id/handle/name/picture, card has all 5 required fields), auth guards (all 6 mutating endpoints → 401 without bearer)."
+}

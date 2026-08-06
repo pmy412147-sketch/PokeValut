@@ -178,6 +178,29 @@ export const sendMessage = (b: {
 // Feed
 export const getFeed = (limit = 30) => req<{ items: any[] }>(`/api/feed?limit=${limit}`);
 
+// Posts (social)
+export const createPost = (b: { text?: string; image_base64?: string; card_id?: string }) =>
+  req<any>("/api/posts", { method: "POST", body: JSON.stringify(b) });
+export const listPosts = (user_id?: string, limit = 30) => {
+  const p = new URLSearchParams();
+  if (user_id) p.set("user_id", user_id);
+  p.set("limit", String(limit));
+  return req<{ posts: any[] }>(`/api/posts?${p.toString()}`, { auth: false });
+};
+export const getPost = (id: string) => req<any>(`/api/posts/${id}`);
+export const deletePost = (id: string) =>
+  req<any>(`/api/posts/${id}`, { method: "DELETE" });
+export const likePost = (id: string) =>
+  req<any>(`/api/posts/${id}/like`, { method: "POST" });
+export const unlikePost = (id: string) =>
+  req<any>(`/api/posts/${id}/like`, { method: "DELETE" });
+export const listComments = (id: string) =>
+  req<{ comments: any[] }>(`/api/posts/${id}/comments`, { auth: false });
+export const createComment = (id: string, text: string) =>
+  req<any>(`/api/posts/${id}/comments`, { method: "POST", body: JSON.stringify({ text }) });
+export const deleteComment = (post_id: string, comment_id: string) =>
+  req<any>(`/api/posts/${post_id}/comments/${comment_id}`, { method: "DELETE" });
+
 // Alerts
 export const getAlerts = () => req<any>("/api/alerts");
 export const createAlert = (b: any) =>

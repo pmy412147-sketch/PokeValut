@@ -173,6 +173,13 @@ export default function Profile() {
           />
           <Row
             icon="chatbubbles-outline"
+            title="Feed"
+            subtitle="Posts from trainers you follow"
+            onPress={() => router.push("/feed")}
+            testID="row-feed"
+          />
+          <Row
+            icon="chatbubble-ellipses-outline"
             title="Messages"
             subtitle="Chat with buyers & sellers"
             onPress={() => router.push("/messages")}

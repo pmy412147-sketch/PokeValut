@@ -87,6 +87,16 @@ class MessageBody(BaseModel):
     text: str
     listing_id: Optional[str] = None
 
+class PostBody(BaseModel):
+    text: str = ""
+    image_base64: Optional[str] = None
+    card_id: Optional[str] = None
+
+
+class CommentBody(BaseModel):
+    text: str
+
+
 
 class CardSnapshot(BaseModel):
     """Trimmed card representation stored in collection/wishlist."""
@@ -1180,25 +1190,171 @@ async def send_message(body: MessageBody, user: dict = Depends(get_current_user)
 
 
 # ==========================
+# Social posts (statuses + likes + comments)
+# ==========================
+async def _enrich_post(post: dict, viewer_id: Optional[str]) -> dict:
+    author = await db.users.find_one({"user_id": post["user_id"]}, {"_id": 0})
+    post["author"] = _public_user(author or {})
+    if post.get("card_id"):
+        card = await _fetch_card(post["card_id"])
+        if card:
+            slim = _slim_card(card)
+            post["card"] = {
+                "card_id": slim["card_id"],
+                "name": slim["name"],
+                "image": slim["image_low"],
+                "price": slim["price"],
+                "set_name": slim["set_name"],
+            }
+    likes = post.get("likes") or []
+    post["like_count"] = len(likes)
+    post["liked_by_me"] = bool(viewer_id and viewer_id in likes)
+    # strip raw likes list to keep payload small
+    post.pop("likes", None)
+    return post
+
+
+@api.post("/posts")
+async def create_post(body: PostBody, user: dict = Depends(get_current_user)):
+    if not (body.text or "").strip() and not body.image_base64 and not body.card_id:
+        raise HTTPException(status_code=400, detail="Post must have text, image or card")
+    post_id = f"post_{uuid.uuid4().hex[:12]}"
+    doc = {
+        "post_id": post_id,
+        "user_id": user["user_id"],
+        "text": (body.text or "").strip()[:1000],
+        "image_base64": body.image_base64 or None,
+        "card_id": body.card_id,
+        "likes": [],
+        "comment_count": 0,
+        "created_at": datetime.now(timezone.utc),
+    }
+    await db.posts.insert_one(doc)
+    doc.pop("_id", None)
+    return {"status": "ok", "post": await _enrich_post(doc, user["user_id"])}
+
+
+@api.get("/posts")
+async def list_posts(limit: int = 30, user_id: Optional[str] = None):
+    """Global timeline (or filtered by author user_id). Public."""
+    filt: dict = {}
+    if user_id:
+        filt["user_id"] = user_id
+    docs = await db.posts.find(filt, {"_id": 0}).sort("created_at", -1).to_list(limit)
+    return {"posts": [await _enrich_post(d, None) for d in docs]}
+
+
+@api.get("/posts/{post_id}")
+async def get_post(post_id: str, authorization: Optional[str] = Header(None)):
+    p = await db.posts.find_one({"post_id": post_id}, {"_id": 0})
+    if not p:
+        raise HTTPException(status_code=404, detail="Not found")
+    viewer_id = None
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        s = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+        if s:
+            viewer_id = s.get("user_id")
+    return await _enrich_post(p, viewer_id)
+
+
+@api.delete("/posts/{post_id}")
+async def delete_post(post_id: str, user: dict = Depends(get_current_user)):
+    res = await db.posts.delete_one({"post_id": post_id, "user_id": user["user_id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Not found")
+    await db.comments.delete_many({"post_id": post_id})
+    return {"status": "ok"}
+
+
+@api.post("/posts/{post_id}/like")
+async def like_post(post_id: str, user: dict = Depends(get_current_user)):
+    res = await db.posts.update_one(
+        {"post_id": post_id}, {"$addToSet": {"likes": user["user_id"]}}
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Not found")
+    return {"status": "ok", "liked": True}
+
+
+@api.delete("/posts/{post_id}/like")
+async def unlike_post(post_id: str, user: dict = Depends(get_current_user)):
+    await db.posts.update_one(
+        {"post_id": post_id}, {"$pull": {"likes": user["user_id"]}}
+    )
+    return {"status": "ok", "liked": False}
+
+
+@api.get("/posts/{post_id}/comments")
+async def list_comments(post_id: str):
+    docs = await db.comments.find({"post_id": post_id}, {"_id": 0}).sort("created_at", 1).to_list(500)
+    for c in docs:
+        author = await db.users.find_one({"user_id": c["user_id"]}, {"_id": 0})
+        c["author"] = _public_user(author or {})
+    return {"comments": docs}
+
+
+@api.post("/posts/{post_id}/comments")
+async def create_comment(post_id: str, body: CommentBody, user: dict = Depends(get_current_user)):
+    post = await db.posts.find_one({"post_id": post_id})
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    doc = {
+        "comment_id": f"cmt_{uuid.uuid4().hex[:12]}",
+        "post_id": post_id,
+        "user_id": user["user_id"],
+        "text": body.text.strip()[:500],
+        "created_at": datetime.now(timezone.utc),
+    }
+    await db.comments.insert_one(doc)
+    await db.posts.update_one({"post_id": post_id}, {"$inc": {"comment_count": 1}})
+    doc.pop("_id", None)
+    author = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    doc["author"] = _public_user(author or {})
+    return {"status": "ok", "comment": doc}
+
+
+@api.delete("/posts/{post_id}/comments/{comment_id}")
+async def delete_comment(post_id: str, comment_id: str, user: dict = Depends(get_current_user)):
+    res = await db.comments.delete_one(
+        {"comment_id": comment_id, "post_id": post_id, "user_id": user["user_id"]}
+    )
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Not found")
+    await db.posts.update_one({"post_id": post_id}, {"$inc": {"comment_count": -1}})
+    return {"status": "ok"}
+
+
+# ==========================
 # Feed
 # ==========================
 @api.get("/feed")
 async def social_feed(limit: int = 40, user: dict = Depends(get_current_user)):
     follows = await db.follows.find({"follower_id": user["user_id"]}, {"_id": 0}).to_list(500)
-    followee_ids = [f["followee_id"] for f in follows]
-    if not followee_ids:
-        # bootstrap: show newest listings globally so feed is never empty
-        listings = await db.listings.find({"status": "active"}, {"_id": 0}).sort("created_at", -1).to_list(limit)
-        return {"items": [{"type": "listing", "listing": l, "created_at": l["created_at"]} for l in await _enrich_listings(listings)]}
+    followee_ids = [f["followee_id"] for f in follows] + [user["user_id"]]
+    # Own posts + followees
+    filt_posts = {"user_id": {"$in": followee_ids}}
+    posts = await db.posts.find(filt_posts, {"_id": 0}).sort("created_at", -1).to_list(limit)
     listings = await db.listings.find(
         {"seller_id": {"$in": followee_ids}, "status": "active"}, {"_id": 0}
     ).sort("created_at", -1).to_list(limit)
-    return {
-        "items": [
-            {"type": "listing", "listing": l, "created_at": l["created_at"]}
-            for l in await _enrich_listings(listings)
-        ]
-    }
+    # If no follows and empty → bootstrap with global newest
+    if not posts and not listings and not follows:
+        posts = await db.posts.find({}, {"_id": 0}).sort("created_at", -1).to_list(limit)
+        listings = await db.listings.find({"status": "active"}, {"_id": 0}).sort("created_at", -1).to_list(limit)
+
+    enriched_listings = await _enrich_listings(listings)
+    enriched_posts = [await _enrich_post(p, user["user_id"]) for p in posts]
+
+    items = [
+        {"type": "post", "post": p, "created_at": p["created_at"]}
+        for p in enriched_posts
+    ] + [
+        {"type": "listing", "listing": l, "created_at": l["created_at"]}
+        for l in enriched_listings
+    ]
+    items.sort(key=lambda x: x["created_at"], reverse=True)
+    return {"items": items[:limit]}
 
 
 @app.on_event("startup")
@@ -1218,6 +1374,9 @@ async def _startup():
     await db.messages.create_index([("thread_key", 1), ("created_at", 1)])
     await db.messages.create_index([("to_id", 1), ("read", 1)])
     await db.users.create_index("handle", unique=True, sparse=True)
+    await db.posts.create_index([("user_id", 1), ("created_at", -1)])
+    await db.posts.create_index("created_at")
+    await db.comments.create_index([("post_id", 1), ("created_at", 1)])
 
     # Daily job at 03:00 UTC
     scheduler.add_job(record_prices_and_check_alerts, "cron", hour=3, minute=0, id="daily_prices")

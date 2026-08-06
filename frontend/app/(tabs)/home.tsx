@@ -89,11 +89,18 @@ export default function Home() {
           </View>
           <View style={{ flexDirection: "row", gap: spacing.sm }}>
             <TouchableOpacity
+              testID="header-feed"
+              onPress={() => router.push("/feed")}
+              style={styles.avatar}
+            >
+              <Ionicons name="chatbubbles-outline" size={20} color={colors.onSurface} />
+            </TouchableOpacity>
+            <TouchableOpacity
               testID="header-messages"
               onPress={() => router.push("/messages")}
               style={styles.avatar}
             >
-              <Ionicons name="chatbubbles-outline" size={20} color={colors.onSurface} />
+              <Ionicons name="mail-outline" size={20} color={colors.onSurface} />
             </TouchableOpacity>
             <TouchableOpacity
               testID="header-profile-avatar"
@@ -206,6 +213,22 @@ export default function Home() {
 
             <View style={styles.quickRow}>
               <TouchableOpacity
+                testID="quick-feed"
+                style={styles.quickBtn}
+                onPress={() => router.push("/feed")}
+              >
+                <Ionicons name="chatbubbles" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Feed</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="quick-cards"
+                style={styles.quickBtn}
+                onPress={() => router.push("/(tabs)/search")}
+              >
+                <Ionicons name="albums" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Cards</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
                 testID="quick-deals"
                 style={styles.quickBtn}
                 onPress={() => router.push("/deals")}
@@ -221,6 +244,9 @@ export default function Home() {
                 <Ionicons name="ribbon" size={18} color={colors.brand} />
                 <Text style={styles.quickText}>Grade</Text>
               </TouchableOpacity>
+            </View>
+
+            <View style={styles.quickRow}>
               <TouchableOpacity
                 testID="quick-trades"
                 style={styles.quickBtn}
@@ -236,6 +262,22 @@ export default function Home() {
               >
                 <Ionicons name="qr-code" size={18} color={colors.brand} />
                 <Text style={styles.quickText}>Share</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="quick-sets"
+                style={styles.quickBtn}
+                onPress={() => router.push("/sets")}
+              >
+                <Ionicons name="grid" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Sets</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="quick-messages"
+                style={styles.quickBtn}
+                onPress={() => router.push("/messages")}
+              >
+                <Ionicons name="mail" size={18} color={colors.brand} />
+                <Text style={styles.quickText}>Inbox</Text>
               </TouchableOpacity>
             </View>
 

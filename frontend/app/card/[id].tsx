@@ -264,6 +264,31 @@ export default function CardDetail() {
           </View>
 
           <TouchableOpacity
+            testID="list-for-sale-btn"
+            style={styles.listBtn}
+            onPress={() =>
+              router.push({
+                pathname: "/listing/new",
+                params: { card_id: card.card_id },
+              })
+            }
+          >
+            <Ionicons name="storefront" size={16} color={colors.brand} />
+            <Text style={styles.listBtnText}>List this card for sale</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            testID="post-about-card-btn"
+            style={styles.postAboutBtn}
+            onPress={() =>
+              router.push({ pathname: "/post/new", params: { card_id: card.card_id } })
+            }
+          >
+            <Ionicons name="megaphone-outline" size={16} color={colors.onSurface} />
+            <Text style={styles.postAboutText}>Post about this card</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             testID="create-alert-btn"
             style={styles.alertBtn}
             onPress={createAlert}
@@ -426,6 +451,32 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   buyBtnText: { color: colors.onSurface, fontSize: 13, fontWeight: "600" },
+  listBtn: {
+    marginTop: spacing.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    height: 46,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.brand,
+    backgroundColor: "rgba(69,34,2,0.4)",
+  },
+  listBtnText: { color: colors.brand, fontWeight: "700", fontSize: 14 },
+  postAboutBtn: {
+    marginTop: spacing.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    height: 46,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  postAboutText: { color: colors.onSurface, fontWeight: "600", fontSize: 14 },
   chartEmpty: {
     height: 100,
     alignItems: "center",

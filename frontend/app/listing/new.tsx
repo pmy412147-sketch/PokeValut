@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
@@ -23,6 +23,7 @@ const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"] as const;
 export default function NewListing() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { card_id } = useLocalSearchParams<{ card_id?: string }>();
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [card, setCard] = useState<any | null>(null);
@@ -31,6 +32,17 @@ export default function NewListing() {
   const [shipping, setShipping] = useState("");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (card_id && !card) {
+      api.getCard(String(card_id))
+        .then((c) => {
+          setCard(c);
+          setPrice(c.price ? c.price.toFixed(2) : "");
+        })
+        .catch(() => {});
+    }
+  }, [card_id, card]);
 
   useEffect(() => {
     if (card || query.trim().length < 2) {
