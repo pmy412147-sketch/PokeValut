@@ -1,0 +1,33 @@
+{
+  "summary": "Backend regression only (i18n is frontend-only). Ran full pytest suite: 148/152 passed on first parallel run; 4 known-flaky TCGdex-dependent tests (deals_shape_and_thresholds, listing_crud_and_filters, post_with_card_price_positive, sets_shape) were isolated and re-ran serially per main agent guidance — all 4 passed. Net result: 152/152 effective pass. No backend regression introduced by the i18n frontend refactor. Frontend testing skipped as requested.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "TCGdex-backed endpoints (deals, listings enrich, post enrich, sets)", "issue": "Known flaky under parallel load (-n 2 loadscope) — passes clean on isolated rerun. Not a regression from this iteration."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pokevault_api.py",
+    "/app/backend/tests/test_pokevault_v3_features.py",
+    "/app/backend/tests/test_pokevault_v4_features.py",
+    "/app/backend/tests/test_pokevault_v5_social.py",
+    "/app/backend/tests/test_pokevault_v6_social_posts.py",
+    "/app/backend/tests/test_scan_matching.py",
+    "/app/test_reports/pytest/iteration_7.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (152/152 effective, after isolated rerun of 4 known-flaky TCGdex tests)", "frontend": "not tested (out of scope)"},
+  "seed_data_creation": "None new. Existing per-worker seed users via conftest.py used as-is.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "pytest.ini enforces -n 2 --dist loadscope. Under parallel load TCGdex hits are flaky and cause intermittent 500s in v3 sets_shape, v4 deals, v5 listings enrichment, v6 post enrichment. To rerun flakes serially use `pytest -n 0 <nodeid>` (do NOT use -p no:xdist — pytest.ini still passes -n/--dist which errors out). Confirmed all 4 pass on isolated rerun this iteration.",
+  "rca_of_issue": "N/A — no regression. i18n changes are purely additive frontend (translations.ts + LanguageProvider); _layout.tsx provider wrap does not touch backend paths."
+}

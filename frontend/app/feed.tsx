@@ -16,6 +16,7 @@ import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { PostCard } from "@/src/components/PostCard";
 import { useCurrency } from "@/src/context/CurrencyContext";
+import { useT } from "@/src/i18n";
 import { LoadingState, EmptyState } from "@/src/components/states";
 
 export default function Feed() {
@@ -42,7 +43,7 @@ export default function Feed() {
           <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} testID="back-btn">
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.title}>Feed</Text>
+          <Text style={styles.title}>{t("feed_title")}</Text>
           <TouchableOpacity
             onPress={() => router.push("/post/new")}
             style={styles.newBtn}
@@ -58,8 +59,8 @@ export default function Feed() {
       ) : items.length === 0 ? (
         <EmptyState
           icon="chatbubbles-outline"
-          title="Feed is empty"
-          subtitle="Follow trainers to see their posts and listings, or make the first post yourself."
+          title={t("feed_empty")}
+          subtitle={t("feed_empty_sub")}
         >
           <TouchableOpacity
             testID="empty-new-post"
@@ -67,7 +68,7 @@ export default function Feed() {
             onPress={() => router.push("/post/new")}
           >
             <Ionicons name="add-circle" size={18} color={colors.onBrandPrimary} />
-            <Text style={styles.ctaText}>Post something</Text>
+            <Text style={styles.ctaText}>{t("post_something")}</Text>
           </TouchableOpacity>
         </EmptyState>
       ) : (
@@ -103,7 +104,7 @@ export default function Feed() {
               >
                 <View style={styles.listingBadge}>
                   <Ionicons name="storefront" size={11} color={colors.brand} />
-                  <Text style={styles.listingBadgeText}>For sale</Text>
+                  <Text style={styles.listingBadgeText}>{t("for_sale")}</Text>
                 </View>
                 <View style={styles.listingRow}>
                   {l.card?.image ? (

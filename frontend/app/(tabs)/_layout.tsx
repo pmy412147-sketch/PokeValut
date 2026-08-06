@@ -7,6 +7,7 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "@/src/context/AuthContext";
+import { useT } from "@/src/i18n";
 import { colors, spacing } from "@/src/theme";
 
 function ScanFab() {
@@ -33,6 +34,7 @@ export default function TabsLayout() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useT();
 
   React.useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -74,7 +76,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="home"
           options={{
-            title: "Home",
+            title: t("tab_home"),
             tabBarIcon: ({ color, focused }) => (
               <Ionicons name={focused ? "trending-up" : "trending-up-outline"} size={22} color={color} />
             ),
@@ -83,7 +85,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="search"
           options={{
-            title: "Market",
+            title: t("tab_market"),
             tabBarIcon: ({ color, focused }) => (
               <Ionicons name={focused ? "storefront" : "storefront-outline"} size={22} color={color} />
             ),
@@ -100,7 +102,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="collection"
           options={{
-            title: "Collection",
+            title: t("tab_collection"),
             tabBarIcon: ({ color, focused }) => (
               <Ionicons name={focused ? "albums" : "albums-outline"} size={22} color={color} />
             ),
@@ -109,7 +111,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="profile"
           options={{
-            title: "Profile",
+            title: t("tab_profile"),
             tabBarIcon: ({ color, focused }) => (
               <Ionicons name={focused ? "person" : "person-outline"} size={22} color={color} />
             ),

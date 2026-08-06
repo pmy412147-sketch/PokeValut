@@ -19,6 +19,8 @@ import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import { useAuth } from "@/src/context/AuthContext";
 import { useCurrency } from "@/src/context/CurrencyContext";
+import { useT } from "@/src/i18n";
+import { Lang } from "@/src/i18n/translations";
 import * as api from "@/src/api/client";
 
 export default function Profile() {
@@ -99,7 +101,7 @@ export default function Profile() {
   return (
     <View style={styles.container} testID="profile-screen">
       <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.surface }}>
-        <Text style={styles.title}>Profile</Text>
+        <Text style={styles.title}>{t("profile_title")}</Text>
       </SafeAreaView>
       <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: 140 + insets.bottom }}>
         <View style={styles.userCard}>
@@ -124,7 +126,28 @@ export default function Profile() {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Currency</Text>
+          <Text style={styles.sectionLabel}>{t("row_language")}</Text>
+          <View style={styles.ccyRow}>
+            {(["en", "sk", "cs"] as Lang[]).map((l) => {
+              const active = lang === l;
+              return (
+                <TouchableOpacity
+                  key={l}
+                  testID={`lang-${l}`}
+                  onPress={() => setLang(l)}
+                  style={[styles.ccyBtn, active && styles.ccyBtnActive]}
+                >
+                  <Text style={[styles.ccyText, active && styles.ccyTextActive]}>
+                    {t(`lang_${l}`)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>{t("section_currency")}</Text>
           <View style={styles.ccyRow}>
             {(["EUR", "USD", "GBP"] as const).map((c) => {
               const active = currency === c;
@@ -143,10 +166,10 @@ export default function Profile() {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Preferences</Text>
+          <Text style={styles.sectionLabel}>{t("section_preferences")}</Text>
           <Row
             icon="notifications-outline"
-            title="Price alerts"
+            title={t("row_alerts")}
             subtitle={
               pushEnabled === null
                 ? "Loading…"
@@ -167,69 +190,69 @@ export default function Profile() {
           />
           <Row
             icon="heart-outline"
-            title="Wishlist"
+            title={t("row_wishlist")}
             subtitle={`${wishlistCount} card${wishlistCount === 1 ? "" : "s"}`}
             onPress={() => router.push("/wishlist")}
           />
           <Row
             icon="chatbubbles-outline"
-            title="Feed"
+            title={t("row_feed")}
             subtitle="Posts from trainers you follow"
             onPress={() => router.push("/feed")}
             testID="row-feed"
           />
           <Row
             icon="chatbubble-ellipses-outline"
-            title="Messages"
+            title={t("row_messages")}
             subtitle="Chat with buyers & sellers"
             onPress={() => router.push("/messages")}
             testID="row-messages"
           />
           <Row
             icon="storefront-outline"
-            title="My listings"
+            title={t("row_my_listings")}
             subtitle="Cards you've listed for sale"
             onPress={() => router.push("/my-listings")}
             testID="row-my-listings"
           />
           <Row
             icon="pencil-outline"
-            title="Edit profile"
+            title={t("row_edit_profile")}
             subtitle="Handle, bio, featured cards"
             onPress={() => router.push("/edit-profile")}
             testID="row-edit-profile"
           />
           <Row
             icon="grid-outline"
-            title="Set completion"
+            title={t("row_sets")}
             subtitle="See progress per set"
             onPress={() => router.push("/sets")}
             testID="row-sets"
           />
           <Row
             icon="swap-horizontal-outline"
-            title="Trades"
+            title={t("row_trades")}
             subtitle="Log & track your card trades"
             onPress={() => router.push("/trades")}
             testID="row-trades"
           />
           <Row
             icon="ribbon-outline"
-            title="Grade a card (AI)"
+            title={t("row_grade")}
             subtitle="Estimate PSA / BGS grade from a photo"
             onPress={() => router.push("/grade")}
             testID="row-grade"
           />
           <Row
             icon="qr-code-outline"
-            title="Share collection"
+            title={t("row_share")}
             subtitle="Public QR code + link"
             onPress={() => router.push("/share")}
             testID="row-share"
           />
           <Row
             icon="pricetags-outline"
-            title="Deals"
+            title={t("row_deals")}
             subtitle="Cards trading below trend"
             onPress={() => router.push("/deals")}
             testID="row-deals"
@@ -244,10 +267,10 @@ export default function Profile() {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Account</Text>
+          <Text style={styles.sectionLabel}>{t("section_account")}</Text>
           <Row
             icon="log-out-outline"
-            title="Log out"
+            title={t("logout")}
             danger
             onPress={signOut}
             trailing={null}

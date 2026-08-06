@@ -18,11 +18,13 @@ import { type as typography } from "@/src/theme/type";
 import * as api from "@/src/api/client";
 import { LoadingState, EmptyState } from "@/src/components/states";
 import { useCurrency } from "@/src/context/CurrencyContext";
+import { useT } from "@/src/i18n";
 
 export default function Collection() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { format } = useCurrency();
+  const { t } = useT();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -70,10 +72,10 @@ export default function Collection() {
     <View style={styles.container} testID="collection-screen">
       <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.surface }}>
         <View style={styles.header}>
-          <Text style={styles.title}>Collection</Text>
+          <Text style={styles.title}>{t("collection_title")}</Text>
           {!isEmpty ? (
             <>
-              <Text style={styles.subLabel}>Total value</Text>
+              <Text style={styles.subLabel}>{t("home_total_value")}</Text>
               <Text style={[styles.total, { fontFamily: typography.displayFamily }]}>
                 {format(data?.total_value || 0)}
               </Text>
@@ -99,7 +101,7 @@ export default function Collection() {
                     style={[styles.chip, filter === f && styles.chipActive]}
                   >
                     <Text style={[styles.chipText, filter === f && styles.chipTextActive]}>
-                      {f === "all" ? "All" : f === "gain" ? "Gainers" : "Losers"}
+                      {f === "all" ? t("filter_all") : f === "gain" ? t("filter_gainers") : t("filter_losers")}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -110,7 +112,7 @@ export default function Collection() {
                   onPress={() => router.push("/sets")}
                 >
                   <Ionicons name="grid-outline" size={14} color={colors.brand} />
-                  <Text style={styles.setsBtnText}>Sets</Text>
+                  <Text style={styles.setsBtnText}>{t("sets_button")}</Text>
                 </TouchableOpacity>
               </View>
             </>
@@ -121,8 +123,8 @@ export default function Collection() {
       {isEmpty ? (
         <EmptyState
           icon="albums-outline"
-          title="No cards yet"
-          subtitle="Tap Scan to add your first card by camera, or search the catalog."
+          title={t("collection_empty")}
+          subtitle={t("collection_empty_sub")}
         >
           <TouchableOpacity
             testID="collection-empty-scan"
@@ -130,7 +132,7 @@ export default function Collection() {
             onPress={() => router.push("/(tabs)/scan")}
           >
             <Ionicons name="scan" size={16} color={colors.onBrandPrimary} />
-            <Text style={styles.emptyBtnText}>Scan card</Text>
+            <Text style={styles.emptyBtnText}>{t("scan_card")}</Text>
           </TouchableOpacity>
         </EmptyState>
       ) : (

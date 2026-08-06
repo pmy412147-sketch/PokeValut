@@ -15,12 +15,14 @@ import { useRouter } from "expo-router";
 import { colors, spacing } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import { useAuth } from "@/src/context/AuthContext";
+import { useT } from "@/src/i18n";
 
 const HERO_IMG =
   "https://images.pexels.com/photos/37743087/pexels-photo-37743087.png?auto=compress&cs=tinysrgb&dpr=2&h=1200&w=800";
 
 export default function Login() {
   const { signIn, loading, user } = useAuth();
+  const { t } = useT();
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
 
@@ -54,10 +56,10 @@ export default function Login() {
 
         <View style={styles.copyBlock}>
           <Text style={[styles.headline, { fontFamily: typography.displayFamily }]}>
-            Your card collection,{"\n"}priced in real time.
+            {t("login_headline")}
           </Text>
           <Text style={styles.sub}>
-            Scan any Pokémon card. Track its market value. Watch your portfolio move.
+            {t("login_sub")}
           </Text>
         </View>
 
@@ -73,13 +75,13 @@ export default function Login() {
           ) : (
             <>
               <Ionicons name="logo-google" size={20} color={colors.onBrandPrimary} />
-              <Text style={styles.googleBtnText}>Continue with Google</Text>
+              <Text style={styles.googleBtnText}>{t("login_google")}</Text>
             </>
           )}
         </TouchableOpacity>
 
         <Text style={styles.terms}>
-          By continuing, you agree to trade nothing and vibe with holos.
+          {t("login_terms")}
         </Text>
       </SafeAreaView>
     </View>

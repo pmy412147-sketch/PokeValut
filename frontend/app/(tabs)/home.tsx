@@ -22,6 +22,7 @@ import { Sparkline } from "@/src/components/Sparkline";
 import { LoadingState, EmptyState } from "@/src/components/states";
 import { TimeframeChips, TF_DAYS, Timeframe } from "@/src/components/TimeframeChips";
 import { useCurrency } from "@/src/context/CurrencyContext";
+import { useT } from "@/src/i18n";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -29,6 +30,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { format } = useCurrency();
+  const { t } = useT();
   const router = useRouter();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,8 +86,8 @@ export default function Home() {
       <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.surface }}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.hello}>Hey{user?.name ? `, ${user.name.split(" ")[0]}` : ""}</Text>
-            <Text style={styles.heroLabel}>Portfolio</Text>
+            <Text style={styles.hello}>{t("home_hello")}{user?.name ? `, ${user.name.split(" ")[0]}` : ""}</Text>
+            <Text style={styles.heroLabel}>{t("home_portfolio")}</Text>
           </View>
           <View style={{ flexDirection: "row", gap: spacing.sm }}>
             <TouchableOpacity
@@ -133,8 +135,8 @@ export default function Home() {
         {isEmpty ? (
           <EmptyState
             icon="albums-outline"
-            title="Your vault is empty"
-            subtitle="Scan a card or search to build your collection and start tracking market value."
+            title={t("home_empty_title")}
+            subtitle={t("home_empty_sub")}
           >
             <TouchableOpacity
               testID="empty-scan-cta"
@@ -142,7 +144,7 @@ export default function Home() {
               onPress={() => router.push("/(tabs)/scan")}
             >
               <Ionicons name="scan" size={18} color={colors.onBrandPrimary} />
-              <Text style={styles.primaryCtaText}>Scan first card</Text>
+              <Text style={styles.primaryCtaText}>{t("home_scan_first")}</Text>
             </TouchableOpacity>
           </EmptyState>
         ) : (
@@ -154,7 +156,7 @@ export default function Home() {
                 end={{ x: 1, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
-              <Text style={styles.portfolioLabel}>Total value</Text>
+              <Text style={styles.portfolioLabel}>{t("home_total_value")}</Text>
               <Text
                 testID="portfolio-total"
                 style={[styles.portfolioValue, { fontFamily: typography.displayFamily }]}
@@ -178,7 +180,7 @@ export default function Home() {
                   </Text>
                 </View>
                 <Text style={styles.gainCurrency}>
-                  {gainPositive ? "+" : ""}{format(data.gain)} all-time
+                  {gainPositive ? "+" : ""}{format(data.gain)} {t("home_all_time")}
                 </Text>
               </View>
               {series.length >= 2 ? (
@@ -218,7 +220,7 @@ export default function Home() {
                 onPress={() => router.push("/feed")}
               >
                 <Ionicons name="chatbubbles" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Feed</Text>
+                <Text style={styles.quickText}>{t("quick_feed")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-cards"
@@ -226,7 +228,7 @@ export default function Home() {
                 onPress={() => router.push("/(tabs)/search")}
               >
                 <Ionicons name="albums" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Cards</Text>
+                <Text style={styles.quickText}>{t("quick_cards")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-deals"
@@ -234,7 +236,7 @@ export default function Home() {
                 onPress={() => router.push("/deals")}
               >
                 <Ionicons name="pricetags" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Deals</Text>
+                <Text style={styles.quickText}>{t("quick_deals")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-grade"
@@ -242,7 +244,7 @@ export default function Home() {
                 onPress={() => router.push("/grade")}
               >
                 <Ionicons name="ribbon" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Grade</Text>
+                <Text style={styles.quickText}>{t("quick_grade")}</Text>
               </TouchableOpacity>
             </View>
 
@@ -253,7 +255,7 @@ export default function Home() {
                 onPress={() => router.push("/trades")}
               >
                 <Ionicons name="swap-horizontal" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Trades</Text>
+                <Text style={styles.quickText}>{t("quick_trades")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-share"
@@ -261,7 +263,7 @@ export default function Home() {
                 onPress={() => router.push("/share")}
               >
                 <Ionicons name="qr-code" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Share</Text>
+                <Text style={styles.quickText}>{t("quick_share")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-sets"
@@ -269,7 +271,7 @@ export default function Home() {
                 onPress={() => router.push("/sets")}
               >
                 <Ionicons name="grid" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Sets</Text>
+                <Text style={styles.quickText}>{t("quick_sets")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-messages"
@@ -277,14 +279,14 @@ export default function Home() {
                 onPress={() => router.push("/messages")}
               >
                 <Ionicons name="mail" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Inbox</Text>
+                <Text style={styles.quickText}>{t("quick_inbox")}</Text>
               </TouchableOpacity>
             </View>
 
             {data.movers?.length > 0 ? (
               <View style={{ marginTop: spacing.xl }}>
                 <View style={styles.sectionHeader}>
-                  <Text style={styles.sectionTitle}>Top movers</Text>
+                  <Text style={styles.sectionTitle}>{t("home_top_movers")}</Text>
                 </View>
                 <ScrollView
                   horizontal

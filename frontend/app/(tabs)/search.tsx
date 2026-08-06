@@ -19,6 +19,7 @@ import { useRouter } from "expo-router";
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
+import { useT } from "@/src/i18n";
 import { EmptyState } from "@/src/components/states";
 
 type Tab = "cards" | "market" | "people";
@@ -27,6 +28,7 @@ export default function Market() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { format } = useCurrency();
+  const { t } = useT();
   const [tab, setTab] = useState<Tab>("cards");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -114,7 +116,7 @@ export default function Market() {
     <View style={styles.container} testID="market-screen">
       <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.surface }}>
         <View style={styles.header}>
-          <Text style={styles.title}>Market</Text>
+          <Text style={styles.title}>{t("market_title")}</Text>
           <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
             <View style={styles.searchBar}>
               <Ionicons name="search" size={18} color={colors.onSurfaceSecondary} />
@@ -124,10 +126,10 @@ export default function Market() {
                 onChangeText={setQuery}
                 placeholder={
                   tab === "cards"
-                    ? "Charizard, Pikachu…"
+                    ? t("market_search_cards")
                     : tab === "market"
-                    ? "Search listings…"
-                    : "Search @handle or name"
+                    ? t("market_search_listings")
+                    : t("market_search_users")
                 }
                 placeholderTextColor={colors.muted}
                 style={styles.searchInput}
@@ -143,17 +145,17 @@ export default function Market() {
             </View>
           </KeyboardAvoidingView>
           <View style={styles.segRow}>
-            {(["cards", "market", "people"] as Tab[]).map((t) => {
-              const active = tab === t;
+            {(["cards", "market", "people"] as Tab[]).map((seg) => {
+              const active = tab === seg;
               return (
                 <TouchableOpacity
-                  key={t}
-                  testID={`seg-${t}`}
-                  onPress={() => setTab(t)}
+                  key={seg}
+                  testID={`seg-${seg}`}
+                  onPress={() => setTab(seg)}
                   style={[styles.seg, active && styles.segActive]}
                 >
                   <Text style={[styles.segText, active && styles.segTextActive]}>
-                    {t === "cards" ? "Cards" : t === "market" ? "For sale" : "People"}
+                    {seg === "cards" ? t("market_seg_cards") : seg === "market" ? t("market_seg_forsale") : t("market_seg_people")}
                   </Text>
                 </TouchableOpacity>
               );
@@ -194,8 +196,8 @@ export default function Market() {
         ) : cardResults.length === 0 ? (
           <EmptyState
             icon="search-outline"
-            title={debounced || activeSet ? "No matches" : "Search the catalog"}
-            subtitle={debounced || activeSet ? "Try a different name or set." : "Type a card name or pick a set."}
+            title={debounced || activeSet ? t("no_matches") : t("search_start")}
+            subtitle={debounced || activeSet ? t("try_different") : t("search_start_hint")}
           />
         ) : (
           <FlatList
@@ -229,8 +231,8 @@ export default function Market() {
         ) : listings.length === 0 ? (
           <EmptyState
             icon="storefront-outline"
-            title="No listings yet"
-            subtitle="Nobody has listed a card matching your search. Try clearing filters or list one yourself."
+            title={t("no_listings")}
+            subtitle={t("no_listings_sub")}
           >
             <TouchableOpacity
               testID="empty-new-listing"
@@ -238,7 +240,7 @@ export default function Market() {
               onPress={() => router.push("/listing/new")}
             >
               <Ionicons name="add-circle" size={18} color={colors.onBrandPrimary} />
-              <Text style={styles.primaryBtnText}>List a card</Text>
+              <Text style={styles.primaryBtnText}>{t("list_a_card")}</Text>
             </TouchableOpacity>
           </EmptyState>
         ) : (
@@ -282,8 +284,8 @@ export default function Market() {
         ) : people.length === 0 ? (
           <EmptyState
             icon="people-outline"
-            title="Find trainers"
-            subtitle="Type at least 2 characters of a handle or name."
+            title={t("find_trainers")}
+            subtitle={t("find_trainers_hint")}
           />
         ) : (
           <FlatList
