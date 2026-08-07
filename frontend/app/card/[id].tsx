@@ -23,20 +23,29 @@ import * as api from "@/src/api/client";
 import { Sparkline } from "@/src/components/Sparkline";
 import { TimeframeChips, TF_DAYS, Timeframe } from "@/src/components/TimeframeChips";
 import { useCurrency } from "@/src/context/CurrencyContext";
+import { useOwned } from "@/src/context/OwnedContext";
 import { formatPctSigned } from "@/src/utils/format";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
 const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"] as const;
+const VARIANTS = [
+  { code: "normal", label: "Normal" },
+  { code: "holo", label: "Holo" },
+  { code: "reverse_holo", label: "Reverse Holo" },
+  { code: "first_edition", label: "1st Edition" },
+] as const;
 
 export default function CardDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { format } = useCurrency();
+  const { refresh: refreshOwned } = useOwned();
   const [card, setCard] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [condition, setCondition] = useState<(typeof CONDITIONS)[number]>("NM");
+  const [variant, setVariant] = useState<(typeof VARIANTS)[number]["code"]>("normal");
   const [inWishlist, setInWishlist] = useState(false);
   const [saving, setSaving] = useState(false);
   const [tf, setTf] = useState<Timeframe>("1M");
@@ -65,9 +74,44 @@ export default function CardDetail() {
 
   const displayPrice = useMemo(() => {
     if (!card) return null;
-    const byCond = card.prices_by_condition || {};
-    return byCond[condition] ?? card.price ?? null;
-  }, [card, condition]);
+    // Prefer variant-specific price when TCGdex provides one; then apply condition multiplier.
+    const tp = (card.pricing_raw && card.pricing_raw.tcgplayer) || {};
+    const variantKeys: Record<string, string[]> = {
+      normal: ["normal", "unlimited"],
+      holo: ["holofoil", "holo"],
+      reverse_holo: ["reverseHolofoil", "reverseHolo"],
+      first_edition: ["1stEditionHolofoil", "1stEdition"],
+    };
+    let variantPrice: number | null = null;
+    for (const k of variantKeys[variant] || []) {
+      const v = tp[k];
+      if (v && typeof v === "object") {
+        const mp = v.marketPrice ?? v.midPrice ?? v.avg;
+        if (typeof mp === "number" && mp > 0) {
+          variantPrice = mp;
+          break;
+        }
+      }
+    }
+    if (variantPrice == null) {
+      const base = card.price ?? null;
+      if (base != null) {
+        if (variant === "reverse_holo") variantPrice = base * 1.6;
+        else if (variant === "holo") variantPrice = base * 1.2;
+        else if (variant === "first_edition") variantPrice = base * 3.0;
+        else variantPrice = base;
+      }
+    }
+    if (variantPrice == null) return null;
+    const condMult: Record<string, number> = {
+      NM: 1.0,
+      LP: 0.85,
+      MP: 0.65,
+      HP: 0.45,
+      DMG: 0.25,
+    };
+    return Math.round(variantPrice * (condMult[condition] ?? 1) * 100) / 100;
+  }, [card, condition, variant]);
 
   const historyPoints = useMemo(
     () => history.map((h) => ({ value: h.value })),
@@ -90,10 +134,12 @@ export default function CardDetail() {
       await api.addToCollection({
         card_id: card.card_id,
         condition,
+        variant,
         quantity: 1,
         purchase_price: displayPrice ?? undefined,
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      refreshOwned();
       Alert.alert("Added", `${card.name} added to your collection`);
     } catch (e: any) {
       Alert.alert("Error", e?.message || "Failed to add");
@@ -182,6 +228,29 @@ export default function CardDetail() {
             {displayPrice != null ? format(Number(displayPrice)) : "—"}
           </Text>
 
+          <Text style={styles.subLabel}>Variant</Text>
+          <View style={styles.variantRow}>
+            {VARIANTS.map((v) => {
+              const active = v.code === variant;
+              return (
+                <TouchableOpacity
+                  key={v.code}
+                  testID={`variant-${v.code}`}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setVariant(v.code);
+                  }}
+                  style={[styles.variantChip, active && styles.variantChipActive]}
+                >
+                  <Text style={[styles.variantChipText, active && styles.variantChipTextActive]}>
+                    {v.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text style={styles.subLabel}>Condition</Text>
           {/* Condition selector */}
           <View style={styles.condRow}>
             {CONDITIONS.map((c) => {
@@ -403,7 +472,28 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   price: { color: colors.brand, fontSize: 36, fontWeight: "700", marginTop: 4 },
-  condRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.lg },
+  condRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
+  variantRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  variantChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  variantChipActive: {
+    backgroundColor: colors.brand,
+    borderColor: colors.brand,
+  },
+  variantChipText: { color: colors.onSurfaceSecondary, fontSize: 12, fontWeight: "700" },
+  variantChipTextActive: { color: colors.onBrandPrimary },
   condCell: {
     flex: 1,
     paddingVertical: spacing.md,

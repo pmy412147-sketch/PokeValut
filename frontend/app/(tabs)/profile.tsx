@@ -17,6 +17,7 @@ import * as Notifications from "expo-notifications";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as Print from "expo-print";
+import * as Clipboard from "expo-clipboard";
 
 import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
@@ -37,6 +38,8 @@ export default function Profile() {
   const [pushEnabled, setPushEnabled] = useState<boolean | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [exportingText, setExportingText] = useState(false);
+  const [exportingWishlist, setExportingWishlist] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -171,6 +174,83 @@ export default function Profile() {
       Alert.alert("PDF export failed", e?.message || "Unknown error");
     } finally {
       setExportingPdf(false);
+    }
+  };
+
+  const copyTextList = async () => {
+    setExportingText(true);
+    try {
+      const res = await api.exportCollectionText();
+      await Clipboard.setStringAsync(res.text);
+      Alert.alert(
+        "Copied to clipboard 📋",
+        `${res.count} cards.\n\nOpen your email / WhatsApp and paste (Ctrl+V or long-press → Paste).`,
+        [
+          { text: "OK" },
+          Platform.OS !== "web"
+            ? {
+                text: "Share…",
+                onPress: async () => {
+                  try {
+                    const uri = FileSystem.cacheDirectory + res.filename;
+                    await FileSystem.writeAsStringAsync(uri, res.text);
+                    if (await Sharing.isAvailableAsync()) {
+                      await Sharing.shareAsync(uri, {
+                        mimeType: "text/plain",
+                        dialogTitle: "Share collection list",
+                      });
+                    }
+                  } catch {}
+                },
+              }
+            : { text: "Share", onPress: () => Share.share({ message: res.text }) },
+        ],
+      );
+    } catch (e: any) {
+      Alert.alert("Copy failed", e?.message || "Unknown error");
+    } finally {
+      setExportingText(false);
+    }
+  };
+
+  const exportWishlistList = async () => {
+    setExportingWishlist(true);
+    try {
+      const res = await api.exportWishlist("text");
+      if (!res.count) {
+        Alert.alert("Wishlist empty", "Add some cards to your wishlist first.");
+        return;
+      }
+      const text = res.text || "";
+      await Clipboard.setStringAsync(text);
+      Alert.alert(
+        "Wishlist copied 📋",
+        `${res.count} cards.\n\nList is on your clipboard — paste it into an email / chat.`,
+        [
+          { text: "OK" },
+          Platform.OS !== "web"
+            ? {
+                text: "Share…",
+                onPress: async () => {
+                  try {
+                    const uri = FileSystem.cacheDirectory + res.filename;
+                    await FileSystem.writeAsStringAsync(uri, text);
+                    if (await Sharing.isAvailableAsync()) {
+                      await Sharing.shareAsync(uri, {
+                        mimeType: "text/plain",
+                        dialogTitle: "Share wishlist",
+                      });
+                    }
+                  } catch {}
+                },
+              }
+            : { text: "Share", onPress: () => Share.share({ message: text }) },
+        ],
+      );
+    } catch (e: any) {
+      Alert.alert("Export failed", e?.message || "Unknown error");
+    } finally {
+      setExportingWishlist(false);
     }
   };
 
@@ -374,6 +454,20 @@ export default function Profile() {
             subtitle={exportingPdf ? "Preparing…" : "Beautiful printable report"}
             onPress={exportPdf}
             testID="row-export-pdf"
+          />
+          <Row
+            icon="clipboard-outline"
+            title="Copy list to clipboard"
+            subtitle={exportingText ? "Preparing…" : "Plain-text — paste to email or WhatsApp"}
+            onPress={copyTextList}
+            testID="row-copy-text"
+          />
+          <Row
+            icon="heart-outline"
+            title="Share wishlist"
+            subtitle={exportingWishlist ? "Preparing…" : "Send what you're looking for"}
+            onPress={exportWishlistList}
+            testID="row-wishlist-export"
           />
         </View>
 

@@ -11,6 +11,7 @@ import * as Linking from "expo-linking";
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { CurrencyProvider } from "@/src/context/CurrencyContext";
+import { OwnedProvider } from "@/src/context/OwnedContext";
 import { LanguageProvider } from "@/src/i18n";
 
 LogBox.ignoreAllLogs(true);
@@ -76,14 +77,16 @@ export default function RootLayout() {
         <AuthProvider>
           <LanguageProvider>
             <CurrencyProvider>
-              <StatusBar barStyle="light-content" backgroundColor="#0C0C0C" />
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: "#0C0C0C" },
-                  animation: "fade",
-                }}
-              />
+              <OwnedProvider>
+                <StatusBar barStyle="light-content" backgroundColor="#0C0C0C" />
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: "#0C0C0C" },
+                    animation: "fade",
+                  }}
+                />
+              </OwnedProvider>
             </CurrencyProvider>
           </LanguageProvider>
         </AuthProvider>

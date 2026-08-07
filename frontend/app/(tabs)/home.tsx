@@ -24,6 +24,8 @@ import { TimeframeChips, TF_DAYS, Timeframe } from "@/src/components/TimeframeCh
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { useT } from "@/src/i18n";
 import { formatPctSigned, formatPct } from "@/src/utils/format";
+import { useOwned } from "@/src/context/OwnedContext";
+import { OwnedBadge } from "@/src/components/OwnedBadge";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -32,6 +34,7 @@ export default function Home() {
   const { user } = useAuth();
   const { format } = useCurrency();
   const { t } = useT();
+  const { isOwned, isWished } = useOwned();
   const router = useRouter();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -387,11 +390,14 @@ export default function Home() {
                       onPress={() => router.push({ pathname: "/card/[id]", params: { id: m.card_id } })}
                       style={styles.moverCard}
                     >
-                      {m.image ? (
-                        <Image source={{ uri: m.image }} style={styles.moverImg} />
-                      ) : (
-                        <View style={[styles.moverImg, { backgroundColor: colors.surfaceTertiary }]} />
-                      )}
+                      <View>
+                        {m.image ? (
+                          <Image source={{ uri: m.image }} style={styles.moverImg} />
+                        ) : (
+                          <View style={[styles.moverImg, { backgroundColor: colors.surfaceTertiary }]} />
+                        )}
+                        <OwnedBadge owned={isOwned(m.card_id)} wished={!isOwned(m.card_id) && isWished(m.card_id)} />
+                      </View>
                       <Text style={styles.moverName} numberOfLines={1}>
                         {m.name}
                       </Text>

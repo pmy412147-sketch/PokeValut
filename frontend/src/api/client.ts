@@ -98,6 +98,18 @@ export const getCollectionSets = () => req<any>("/api/collection/sets");
 // Export
 export const exportCollection = () =>
   req<{ filename: string; csv: string; count: number }>("/api/collection/export");
+export const exportCollectionText = () =>
+  req<{ filename: string; text: string; count: number }>("/api/collection/export/text");
+export const exportWishlist = (fmt: "text" | "csv" = "text") =>
+  req<{ filename: string; text?: string; csv?: string; count: number }>(
+    `/api/wishlist/export?fmt=${fmt}`,
+  );
+
+// Owned lookup + variants
+export const getOwnedIds = () =>
+  req<{ owned: string[]; wishlist: string[] }>("/api/owned/ids");
+export const getVariants = () =>
+  req<{ variants: { code: string; label: string }[] }>("/api/variants", { auth: false });
 
 // Achievements
 export const getAchievements = () =>
@@ -128,13 +140,15 @@ export const removeSealed = (entry_id: string) =>
   req<any>(`/api/sealed/collection/${entry_id}`, { method: "DELETE" });
 
 // Set shopping list
-export const getSetShoppingList = (set_id: string) =>
+export const getSetShoppingList = (set_id: string, mode: "missing" | "owned" | "all" = "missing") =>
   req<{
     set: { id: string; name: string; total: number };
+    mode: string;
+    owned_count: number;
     missing_count: number;
     estimated_cost: number;
     missing: any[];
-  }>(`/api/sets/${set_id}/shopping-list`);
+  }>(`/api/sets/${set_id}/shopping-list?mode=${mode}`);
 
 // Card of the day
 export const getCardOfTheDay = () =>

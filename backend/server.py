@@ -139,6 +139,8 @@ class CardSnapshot(BaseModel):
 class AddCollectionBody(BaseModel):
     card_id: str
     condition: str = "NM"  # NM, LP, MP, HP, DMG
+    variant: str = "normal"  # normal, reverse_holo, holo, first_edition
+    language: str = "en"     # en, jp, de, fr, es, it, pt
     quantity: int = 1
     purchase_price: Optional[float] = None
     snapshot: Optional[CardSnapshot] = None
@@ -146,12 +148,15 @@ class AddCollectionBody(BaseModel):
 
 class UpdateCollectionBody(BaseModel):
     condition: Optional[str] = None
+    variant: Optional[str] = None
+    language: Optional[str] = None
     quantity: Optional[int] = None
     purchase_price: Optional[float] = None
 
 
 class WishlistBody(BaseModel):
     card_id: str
+    variant: str = "normal"
     target_price: Optional[float] = None
     snapshot: Optional[CardSnapshot] = None
 
@@ -290,6 +295,44 @@ def _card_prices_by_condition(card: dict, base: Optional[float]) -> dict:
         return {}
     multipliers = {"NM": 1.00, "LP": 0.85, "MP": 0.65, "HP": 0.45, "DMG": 0.25}
     return {k: round(base * m, 2) for k, m in multipliers.items()}
+
+
+# Map our internal variant codes to TCGdex/TCGplayer pricing keys.
+VARIANT_LABELS = {
+    "normal": "Normal",
+    "holo": "Holo",
+    "reverse_holo": "Reverse Holo",
+    "first_edition": "1st Edition",
+}
+_VARIANT_TP_MAP = {
+    "normal": ["normal", "unlimited"],
+    "holo": ["holofoil", "holo"],
+    "reverse_holo": ["reverseHolofoil", "reverseHolo"],
+    "first_edition": ["1stEditionHolofoil", "1stEdition"],
+}
+
+
+def _card_price_by_variant(card: dict, variant: str) -> Optional[float]:
+    """Return a variant-specific price if TCGdex provides one; fall back to base price."""
+    pricing = card.get("pricing") or {}
+    tp = pricing.get("tcgplayer") or {}
+    if isinstance(tp, dict):
+        for key in _VARIANT_TP_MAP.get(variant, []):
+            v = tp.get(key) or {}
+            if isinstance(v, dict):
+                mp = v.get("marketPrice") or v.get("midPrice") or v.get("avg")
+                if isinstance(mp, (int, float)) and mp > 0:
+                    return round(float(mp), 2)
+    # Reverse holo heuristic when tcgplayer doesn't have it: ~1.6× base price
+    base = _card_price_from_tcgdex(card)
+    if base is not None:
+        if variant == "reverse_holo":
+            return round(base * 1.6, 2)
+        if variant == "holo":
+            return round(base * 1.2, 2)
+        if variant == "first_edition":
+            return round(base * 3.0, 2)
+    return base
 
 
 def _real_buy_links(card: dict) -> dict:
@@ -603,7 +646,7 @@ async def _identify_one(image_base64: str) -> dict:
 # Collection
 # ==========================
 async def _enrich_items(items: list) -> list:
-    """Attach current price and image for each collection/wishlist item."""
+    """Attach current price and image for each collection/wishlist item, respecting variant."""
     out = []
     for it in items:
         card = await _fetch_card(it["card_id"])
@@ -612,12 +655,20 @@ async def _enrich_items(items: list) -> list:
             base_price = slim.get("price")
             cond_prices = slim.get("prices_by_condition") or {}
             cond = it.get("condition", "NM")
-            current = cond_prices.get(cond) or base_price
+            variant = it.get("variant", "normal")
+            # Variant price × condition multiplier
+            variant_price = _card_price_by_variant(card, variant) or base_price
+            multipliers = {"NM": 1.00, "LP": 0.85, "MP": 0.65, "HP": 0.45, "DMG": 0.25}
+            mult = multipliers.get(cond, 1.0)
+            current = round((variant_price or 0) * mult, 2) if variant_price else (cond_prices.get(cond) or base_price)
             it["current_price"] = current
+            it["variant_price"] = variant_price
             it["name"] = slim.get("name")
             it["image"] = slim.get("image_low")
             it["set_name"] = slim.get("set_name")
+            it["number"] = slim.get("number")
             it["rarity"] = slim.get("rarity")
+            it["variant_label"] = VARIANT_LABELS.get(variant, variant)
         out.append(it)
     return out
 
@@ -652,6 +703,8 @@ async def add_to_collection(body: AddCollectionBody, user: dict = Depends(get_cu
         "user_id": user["user_id"],
         "card_id": body.card_id,
         "condition": body.condition,
+        "variant": body.variant,
+        "language": body.language,
         "quantity": body.quantity,
         "purchase_price": body.purchase_price,
         "added_at": datetime.now(timezone.utc),
@@ -1759,7 +1812,7 @@ async def get_rates():
 async def export_collection_csv(user: dict = Depends(get_current_user)):
     items = await db.collection.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(2000)
     items = await _enrich_items(items)
-    lines = ["card_id,name,set_name,condition,quantity,purchase_price,current_price,value"]
+    lines = ["card_id,name,set_name,number,variant,condition,quantity,purchase_price,current_price,value"]
     for it in items:
         qty = it.get("quantity", 1)
         cur = float(it.get("current_price") or 0)
@@ -1768,6 +1821,8 @@ async def export_collection_csv(user: dict = Depends(get_current_user)):
             it.get("card_id", ""),
             (it.get("name") or "").replace(",", " "),
             (it.get("set_name") or "").replace(",", " "),
+            str(it.get("number") or ""),
+            it.get("variant_label", it.get("variant", "Normal")),
             it.get("condition", ""),
             str(qty),
             f"{it.get('purchase_price') or 0:.2f}",
@@ -1777,6 +1832,111 @@ async def export_collection_csv(user: dict = Depends(get_current_user)):
         lines.append(",".join(row))
     csv = "\n".join(lines)
     return {"filename": "pokevault_collection.csv", "csv": csv, "count": len(items)}
+
+
+@api.get("/collection/export/text")
+async def export_collection_text(user: dict = Depends(get_current_user)):
+    """Human-friendly plain text list, ready to paste into email or WhatsApp."""
+    items = await db.collection.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(2000)
+    items = await _enrich_items(items)
+    # Group by set for readability
+    by_set: dict = {}
+    total_value = 0.0
+    for it in items:
+        sid = it.get("set_name") or "Unknown set"
+        by_set.setdefault(sid, []).append(it)
+        total_value += float(it.get("current_price") or 0) * it.get("quantity", 1)
+    out_lines = ["🎴 My PokéVault collection", ""]
+    for set_name in sorted(by_set.keys()):
+        rows = by_set[set_name]
+        out_lines.append(f"— {set_name} ({len(rows)} cards) —")
+        for it in sorted(rows, key=lambda r: (r.get("number") or "")):
+            num = f"#{it.get('number')}" if it.get("number") else ""
+            variant = it.get("variant_label", "Normal")
+            cond = it.get("condition") or "NM"
+            qty = it.get("quantity", 1)
+            price = it.get("current_price") or 0
+            variant_suffix = f" [{variant}]" if variant != "Normal" else ""
+            qty_prefix = f"{qty}× " if qty > 1 else ""
+            out_lines.append(
+                f"  • {qty_prefix}{it.get('name', '')} {num}{variant_suffix} · {cond} · €{price:.2f}"
+            )
+        out_lines.append("")
+    out_lines.append(f"Total value: €{total_value:.2f}  ·  {sum(i.get('quantity', 1) for i in items)} cards")
+    out_lines.append("Sent from PokéVault 📱")
+    text = "\n".join(out_lines)
+    return {"filename": "pokevault_collection.txt", "text": text, "count": len(items)}
+
+
+@api.get("/wishlist/export")
+async def export_wishlist(user: dict = Depends(get_current_user), fmt: str = "text"):
+    """Export wishlist as text (default) or CSV."""
+    items = await db.wishlist.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(2000)
+    items = await _enrich_items(items)
+    if fmt == "csv":
+        lines = ["card_id,name,set_name,number,variant,target_price,current_price"]
+        for it in items:
+            row = [
+                it.get("card_id", ""),
+                (it.get("name") or "").replace(",", " "),
+                (it.get("set_name") or "").replace(",", " "),
+                str(it.get("number") or ""),
+                it.get("variant_label", "Normal"),
+                f"{it.get('target_price') or 0:.2f}",
+                f"{it.get('current_price') or 0:.2f}",
+            ]
+            lines.append(",".join(row))
+        return {"filename": "pokevault_wishlist.csv", "csv": "\n".join(lines), "count": len(items)}
+
+    # Plain text (default)
+    by_set: dict = {}
+    for it in items:
+        sid = it.get("set_name") or "Unknown set"
+        by_set.setdefault(sid, []).append(it)
+    out_lines = ["🔎 I'm looking for these cards (PokéVault wishlist)", ""]
+    for set_name in sorted(by_set.keys()):
+        rows = by_set[set_name]
+        out_lines.append(f"— {set_name} —")
+        for it in sorted(rows, key=lambda r: (r.get("number") or "")):
+            num = f"#{it.get('number')}" if it.get("number") else ""
+            variant = it.get("variant_label", "Normal")
+            price = it.get("current_price") or 0
+            target = it.get("target_price")
+            variant_suffix = f" [{variant}]" if variant != "Normal" else ""
+            price_line = f"~€{price:.2f}"
+            if target:
+                price_line += f" (my target €{target:.2f})"
+            out_lines.append(f"  • {it.get('name', '')} {num}{variant_suffix} · {price_line}")
+        out_lines.append("")
+    out_lines.append("Reach out on PokéVault if you have any of these! 📩")
+    return {"filename": "pokevault_wishlist.txt", "text": "\n".join(out_lines), "count": len(items)}
+
+
+@api.get("/owned/ids")
+async def owned_ids(user: dict = Depends(get_current_user)):
+    """Return a small set of card_ids the user currently owns.
+    Used by the frontend to show 'owned' badges when browsing lists."""
+    rows = await db.collection.find(
+        {"user_id": user["user_id"]}, {"_id": 0, "card_id": 1}
+    ).to_list(4000)
+    wl = await db.wishlist.find(
+        {"user_id": user["user_id"]}, {"_id": 0, "card_id": 1}
+    ).to_list(4000)
+    return {
+        "owned": sorted({r["card_id"] for r in rows}),
+        "wishlist": sorted({r["card_id"] for r in wl}),
+    }
+
+
+@api.get("/variants")
+async def variants_catalog():
+    """Return the enum of variants supported by the app."""
+    return {
+        "variants": [
+            {"code": k, "label": v}
+            for k, v in VARIANT_LABELS.items()
+        ]
+    }
 
 
 @api.get("/collection/sets")
@@ -2098,24 +2258,25 @@ async def remove_sealed(entry_id: str, user: dict = Depends(get_current_user)):
 # Set completion: shopping list of missing cards + cheapest listing
 # ==========================
 @api.get("/sets/{set_id}/shopping-list")
-async def set_shopping_list(set_id: str, user: dict = Depends(get_current_user)):
-    """Return cards in a set the user does NOT own, sorted by price ascending,
-    each annotated with the cheapest active internal marketplace listing (if any)."""
+async def set_shopping_list(
+    set_id: str,
+    user: dict = Depends(get_current_user),
+    mode: str = "missing",  # "missing", "owned", or "all"
+):
+    """Return cards in a set (missing by default), each annotated with the cheapest active
+    internal marketplace listing (if any) and an `owned` flag."""
     r = await _tcgdex_get_with_retry(f"/sets/{set_id}")
     if r.status_code != 200:
         raise HTTPException(404, "Set not found")
     set_info = r.json()
-    # Owned card_ids in that set
     owned_rows = await db.collection.find(
         {"user_id": user["user_id"]}, {"_id": 0, "card_id": 1}
     ).to_list(4000)
     owned = {r["card_id"] for r in owned_rows if r["card_id"].startswith(f"{set_id}-")}
-    # All cards in the set (details in parallel)
     cards_list = set_info.get("cards") or []
     detail_tasks = [_fetch_card(c["id"]) for c in cards_list]
     details = await asyncio.gather(*detail_tasks, return_exceptions=True)
 
-    # Pull all active listings for these cards in one go
     all_ids = [c["id"] for c in cards_list]
     listings_map: dict = {}
     async for l in db.listings.find(
@@ -2126,32 +2287,37 @@ async def set_shopping_list(set_id: str, user: dict = Depends(get_current_user))
         if not prev or l["price"] < prev["price"]:
             listings_map[l["card_id"]] = l
 
-    missing = []
+    cards = []
     for d in details:
         if not isinstance(d, dict):
             continue
-        if d.get("id") in owned:
+        is_owned = d.get("id") in owned
+        if mode == "missing" and is_owned:
+            continue
+        if mode == "owned" and not is_owned:
             continue
         slim = _slim_card(d)
-        cheap = listings_map.get(d["id"])
-        slim["cheapest_listing"] = cheap
-        missing.append(slim)
-    # Sort: missing cheapest first (ignore null prices)
-    missing.sort(key=lambda x: (x.get("price") is None, x.get("price") or 999999))
-    total_est = sum((m.get("price") or 0) for m in missing)
-    # Use the actual iterated card list count as the authoritative total so that
-    # missing_count + owned == total (avoids "missing > total" when TCGdex reports
-    # 'official' size but iterates additional secret rares).
+        slim["owned"] = is_owned
+        slim["cheapest_listing"] = listings_map.get(d["id"])
+        cards.append(slim)
+    # Sort: cheapest first (still useful for owned/all views)
+    cards.sort(key=lambda x: (x.get("price") is None, x.get("price") or 999999))
+
     set_total = len(cards_list) or (set_info.get("cardCount") or {}).get("official") or 0
+    missing_all = [c for c in cards if not c["owned"]] if mode != "missing" else cards
+    total_est = sum((m.get("price") or 0) for m in (missing_all if mode == "missing" else cards if mode == "missing" else missing_all))
     return {
         "set": {
             "id": set_id,
             "name": set_info.get("name"),
             "total": set_total,
         },
-        "missing_count": len(missing),
+        "mode": mode,
+        "owned_count": len(owned),
+        "missing_count": set_total - len(owned),
         "estimated_cost": round(total_est, 2),
-        "missing": missing[:200],
+        # Keep old field name for backward compat
+        "missing": cards[:300],
     }
 
 

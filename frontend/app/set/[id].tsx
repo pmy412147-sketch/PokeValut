@@ -16,6 +16,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import { useCurrency } from "@/src/context/CurrencyContext";
+import { OwnedBadge } from "@/src/components/OwnedBadge";
 import * as api from "@/src/api/client";
 
 export default function SetShoppingScreen() {
@@ -25,18 +26,19 @@ export default function SetShoppingScreen() {
   const { format } = useCurrency();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
+  const [mode, setMode] = useState<"missing" | "owned" | "all">("missing");
 
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const r = await api.getSetShoppingList(String(id));
+      const r = await api.getSetShoppingList(String(id), mode);
       setData(r);
     } catch (e) {
       console.warn("shopping list", e);
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, mode]);
 
   useFocusEffect(useCallback(() => { setLoading(true); load(); }, [load]));
 
@@ -62,20 +64,57 @@ export default function SetShoppingScreen() {
         <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: 60 + insets.bottom }}>
           {data && (
             <View style={styles.summary}>
-              <Text style={styles.summaryLabel}>Missing</Text>
+              <Text style={styles.summaryLabel}>{mode === "missing" ? "Missing" : mode === "owned" ? "Owned" : "Total"}</Text>
               <Text style={styles.summaryValue}>
-                {data.missing_count} / {data.set?.total}
+                {mode === "owned"
+                  ? `${data.owned_count} / ${data.set?.total}`
+                  : mode === "all"
+                  ? `${data.set?.total}`
+                  : `${data.missing_count} / ${data.set?.total}`}
               </Text>
               <Text style={styles.summarySub}>
-                Estimated to complete: {format(data.estimated_cost)}
+                {mode === "missing"
+                  ? `Estimated to complete: ${format(data.estimated_cost)}`
+                  : mode === "owned"
+                  ? `${data.owned_count} card${data.owned_count === 1 ? "" : "s"} in your collection`
+                  : `${data.owned_count} owned · ${data.missing_count} missing`}
               </Text>
             </View>
           )}
+
+          <View style={styles.chipsRow}>
+            {(["missing", "owned", "all"] as const).map((m) => (
+              <TouchableOpacity
+                key={m}
+                onPress={() => {
+                  setMode(m);
+                  setLoading(true);
+                }}
+                style={[styles.chip, mode === m && styles.chipActive]}
+                testID={`sl-mode-${m}`}
+              >
+                <Text style={[styles.chipText, mode === m && styles.chipTextActive]}>
+                  {m === "missing" ? "Missing" : m === "owned" ? "Owned" : "All"}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
           {data?.missing?.length === 0 ? (
             <View style={styles.empty}>
-              <Ionicons name="checkmark-circle" size={48} color={colors.success} />
-              <Text style={styles.emptyTitle}>Set complete!</Text>
-              <Text style={styles.emptySub}>You already own every card in this set. 🎉</Text>
+              <Ionicons
+                name={mode === "missing" ? "checkmark-circle" : "list-outline"}
+                size={48}
+                color={mode === "missing" ? colors.success : colors.muted}
+              />
+              <Text style={styles.emptyTitle}>
+                {mode === "missing" ? "Set complete!" : mode === "owned" ? "None owned yet" : "Empty"}
+              </Text>
+              <Text style={styles.emptySub}>
+                {mode === "missing"
+                  ? "You already own every card in this set. 🎉"
+                  : "Add cards to your collection to see them here."}
+              </Text>
             </View>
           ) : (
             data?.missing?.map((c: any) => (
@@ -85,13 +124,16 @@ export default function SetShoppingScreen() {
                 style={styles.row}
                 testID={`sl-card-${c.card_id}`}
               >
-                {c.image_low ? (
-                  <Image source={{ uri: c.image_low }} style={styles.thumb} />
-                ) : (
-                  <View style={[styles.thumb, styles.thumbFallback]}>
-                    <Ionicons name="card-outline" size={22} color={colors.muted} />
-                  </View>
-                )}
+                <View>
+                  {c.image_low ? (
+                    <Image source={{ uri: c.image_low }} style={styles.thumb} />
+                  ) : (
+                    <View style={[styles.thumb, styles.thumbFallback]}>
+                      <Ionicons name="card-outline" size={22} color={colors.muted} />
+                    </View>
+                  )}
+                  <OwnedBadge owned={c.owned} />
+                </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name} numberOfLines={1}>{c.name}</Text>
                   <Text style={styles.sub}>
@@ -144,9 +186,29 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceSecondary,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
     alignItems: "center",
   },
+  chipsRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  chip: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chipActive: {
+    backgroundColor: colors.brand,
+    borderColor: colors.brand,
+  },
+  chipText: { color: colors.onSurfaceSecondary, fontSize: 12, fontWeight: "700" },
+  chipTextActive: { color: colors.onBrandPrimary },
   summaryLabel: { color: colors.onSurfaceSecondary, fontSize: 11, letterSpacing: 1, textTransform: "uppercase" },
   summaryValue: { color: colors.brand, fontSize: 32, fontWeight: "800", marginVertical: 4 },
   summarySub: { color: colors.onSurfaceSecondary, fontSize: 12 },

@@ -21,6 +21,8 @@ import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { useT } from "@/src/i18n";
 import { EmptyState } from "@/src/components/states";
+import { OwnedBadge } from "@/src/components/OwnedBadge";
+import { useOwned } from "@/src/context/OwnedContext";
 
 type Tab = "cards" | "market" | "people";
 
@@ -29,6 +31,8 @@ export default function Market() {
   const insets = useSafeAreaInsets();
   const { format } = useCurrency();
   const { t } = useT();
+  const { isOwned, isWished } = useOwned();
+  const [ownedFilter, setOwnedFilter] = useState<"all" | "owned" | "missing">("all");
   const [tab, setTab] = useState<Tab>("cards");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -189,11 +193,54 @@ export default function Market() {
       </SafeAreaView>
 
       {tab === "cards" ? (
+        <View style={{ flexDirection: "row", gap: 6, paddingHorizontal: spacing.xl, paddingBottom: spacing.sm }}>
+          {(["all", "owned", "missing"] as const).map((f) => (
+            <TouchableOpacity
+              key={f}
+              onPress={() => setOwnedFilter(f)}
+              style={[
+                styles.filterChip,
+                ownedFilter === f && styles.filterChipActive,
+              ]}
+              testID={`filter-${f}`}
+            >
+              {f === "owned" && (
+                <Ionicons
+                  name="checkmark-circle"
+                  size={12}
+                  color={ownedFilter === f ? colors.onBrandPrimary : colors.brand}
+                />
+              )}
+              {f === "missing" && (
+                <Ionicons
+                  name="ellipse-outline"
+                  size={12}
+                  color={ownedFilter === f ? colors.onBrandPrimary : colors.onSurfaceSecondary}
+                />
+              )}
+              <Text
+                style={[
+                  styles.filterChipText,
+                  ownedFilter === f && styles.filterChipTextActive,
+                ]}
+              >
+                {f === "all" ? "All" : f === "owned" ? "Owned" : "Missing"}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+
+      {tab === "cards" ? (
         loading ? (
           <View style={styles.loader}>
             <ActivityIndicator color={colors.brand} />
           </View>
-        ) : cardResults.length === 0 ? (
+        ) : cardResults.filter((c) => {
+            if (ownedFilter === "owned") return isOwned(c.card_id);
+            if (ownedFilter === "missing") return !isOwned(c.card_id);
+            return true;
+          }).length === 0 ? (
           <EmptyState
             icon="search-outline"
             title={debounced || activeSet ? t("no_matches") : t("search_start")}
@@ -201,7 +248,11 @@ export default function Market() {
           />
         ) : (
           <FlatList
-            data={cardResults}
+            data={cardResults.filter((c) => {
+              if (ownedFilter === "owned") return isOwned(c.card_id);
+              if (ownedFilter === "missing") return !isOwned(c.card_id);
+              return true;
+            })}
             numColumns={2}
             keyExtractor={(item) => item.card_id}
             contentContainerStyle={styles.gridContent(insets.bottom)}
@@ -213,13 +264,19 @@ export default function Market() {
                 onPress={() => router.push({ pathname: "/card/[id]", params: { id: item.card_id } })}
                 activeOpacity={0.85}
               >
-                {item.image ? (
-                  <Image source={{ uri: item.image }} style={styles.cardImg} />
-                ) : (
-                  <View style={[styles.cardImg, styles.cardImgPlaceholder]}>
-                    <Ionicons name="image-outline" size={26} color={colors.muted} />
-                  </View>
-                )}
+                <View>
+                  {item.image ? (
+                    <Image source={{ uri: item.image }} style={styles.cardImg} />
+                  ) : (
+                    <View style={[styles.cardImg, styles.cardImgPlaceholder]}>
+                      <Ionicons name="image-outline" size={26} color={colors.muted} />
+                    </View>
+                  )}
+                  <OwnedBadge
+                    owned={isOwned(item.card_id)}
+                    wished={!isOwned(item.card_id) && isWished(item.card_id)}
+                  />
+                </View>
                 <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
               </TouchableOpacity>
             )}
@@ -384,6 +441,27 @@ const styles: any = StyleSheet.create({
   chipText: { color: colors.onSurfaceSecondary, fontSize: 13, fontWeight: "600" },
   chipTextActive: { color: colors.onBrandPrimary },
   loader: { paddingVertical: spacing.xxl, alignItems: "center" },
+  filterChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  filterChipActive: {
+    backgroundColor: colors.brand,
+    borderColor: colors.brand,
+  },
+  filterChipText: {
+    color: colors.onSurfaceSecondary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  filterChipTextActive: { color: colors.onBrandPrimary },
   gridContent: (b: number) => ({ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 140 + b, gap: spacing.md }),
   listContent: (b: number) => ({ paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: 140 + b, gap: spacing.md }),
   cardTile: {

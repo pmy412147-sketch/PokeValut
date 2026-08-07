@@ -1,0 +1,44 @@
+{
+  "summary": "Backend-only testing for iteration 10 (variants catalog, collection variant field, collection & wishlist text/csv exports, /api/owned/ids, and shopping-list mode filter). Wrote /app/backend/tests/test_pokevault_v10_variants_exports_owned_shoppingmodes.py with 10 tests covering every scenario in the request — all 10 passed. Full regression suite: 178 passed, 1 FAILED. The single failure is TestCsvExport.test_csv_export_shape in test_pokevault_v3_features.py — the CSV /api/collection/export schema was extended (added `number` and `variant` columns; 8→10 fields) so the old assertion is now stale. This is exactly the schema-change regression the task asked to confirm.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "GET /api/collection/export",
+        "issue": "CSV header schema changed to `card_id,name,set_name,number,variant,condition,quantity,purchase_price,current_price,value` (10 fields) but the older regression test test_pokevault_v3_features.py::TestCsvExport::test_csv_export_shape still expects the pre-variant header (8 fields: card_id,name,set_name,condition,quantity,purchase_price,current_price,value). Main agent should either (a) update the stale test to match the new schema (adds `number` + `variant`) or (b) revert the CSV column additions. Server implementation is internally consistent — the CSV rows do have 10 fields to match the new header."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pokevault_v10_variants_exports_owned_shoppingmodes.py",
+    "/app/test_reports/pytest/iteration_10.xml",
+    "/app/test_reports/pytest/iteration_10_full.xml"
+  ],
+  "action_items": [
+    "Update /app/backend/tests/test_pokevault_v3_features.py::TestCsvExport::test_csv_export_shape to reflect the new CSV header (`card_id,name,set_name,number,variant,condition,quantity,purchase_price,current_price,value`) and 10 comma-separated fields per row. Alternatively, if the CSV schema should stay 8-field for backward compat, revert the additions in server.py L1815-1832. Recommend option (a) since the additional columns are useful."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 2558 lines — well past the 700-line split guideline. Iteration 10 added ~175 lines (variants, exports, owned/ids, mode filter). Split into modules soon.",
+    "GET /api/sets/{set_id}/shopping-list has a redundant/confusing ternary on L2308: `sum((m.get('price') or 0) for m in (missing_all if mode == 'missing' else cards if mode == 'missing' else missing_all))` — the middle `cards if mode == 'missing'` branch is unreachable. Simplify to `sum((m.get('price') or 0) for m in missing_all)`.",
+    "GET /api/sets/{set_id}/shopping-list keeps the response field name `missing` even when mode=owned or mode=all — misleading. Consider renaming to `cards` while keeping `missing` as an alias for backward compat.",
+    "GET /api/wishlist/export accepts fmt=text|csv but silently falls through to text for any invalid fmt (e.g. fmt=xml). Consider validating and 400-ing on unknown formats."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_pokevault_v10_variants_exports_owned_shoppingmodes.py (new)"
+  ],
+  "success_rate": {
+    "backend": "99.4% (178/179 full suite). 10/10 new iteration-10 tests passed. 1 pre-existing test (TestCsvExport.test_csv_export_shape) now fails due to expected CSV schema extension — not a bug in server code.",
+    "frontend": "not tested (out of scope)"
+  },
+  "seed_data_creation": "None new. Uses per-worker seed users from conftest.py. Each iteration-10 test cleans its own collection & wishlist docs before and after to prevent cross-test bleed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All 6 new iteration-10 features verified: (1) GET /api/variants returns exactly 4 variants {normal:Normal, holo:Holo, reverse_holo:Reverse Holo, first_edition:1st Edition}. (2) POST /api/collection with variant='reverse_holo' persists variant; GET /api/collection returns variant, variant_label='Reverse Holo', variant_price (heuristic 1.6× base for swsh1-25 when tcgdex has no reverseHolofoil pricing → observed ~446.70 vs base ~279). PATCH updates variant to 'holo' and label becomes 'Holo'. Default (unspecified) variant='normal', label='Normal' — backward compat verified. (3) GET /api/collection/export/text returns {filename:'pokevault_collection.txt', text, count}; empty collection → count=0 but text still non-empty (\"🎴 My PokéVault collection\" + \"Total value: €0.00\"); populated → count matches, contains 'PokéVault collection', set-grouping lines starting with '—', and 'Total value' totals line. (4) GET /api/wishlist/export?fmt=text and ?fmt=csv both work — empty→count=0, populated wishlist for swsh1-25 → csv contains 'swsh1-25', text contains card entry. (5) GET /api/owned/ids returns {owned:[],wishlist:[]} for empty user; after adding swsh1-25 to collection and swsh1-1 to wishlist, IDs appear in respective lists. (6) GET /api/sets/sv03/shopping-list?mode=missing (default) returns items with owned:false only; mode=owned returns items with owned:true; mode=all returns mixed; adding a card via /api/collection removes it from mode=missing and adds it to mode=owned. All 3 modes include owned_count and missing_count in response. Response still uses field name 'missing' for the cards array in every mode (minor naming ambiguity — noted in code review). ISSUE: test_pokevault_v3_features.py::TestCsvExport::test_csv_export_shape fails because the CSV /api/collection/export now returns 10 fields (added number+variant) but that old test asserts 8. Update the assertion in the old test file — this is a test-update, not a server bug.",
+  "rca_of_issue": "TestCsvExport.test_csv_export_shape failure RCA: The new iteration-10 features intentionally extended the CSV export schema in server.py L1815 to include `number` and `variant` columns (making the collection CSV richer). The v3-era test hardcodes both the exact header string and the exact field count (8). Both assertions now fail. Reproduction: `pytest backend/tests/test_pokevault_v3_features.py::TestCsvExport -v`. Mitigation: update the test's expected header to `card_id,name,set_name,number,variant,condition,quantity,purchase_price,current_price,value` and change `assert len(parts) == 8` to `== 10`. All CSV rows already contain the matching 10 fields — the server side is correct."
+}
