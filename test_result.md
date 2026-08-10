@@ -343,4 +343,6 @@ test_plan:
 
 agent_communication:
     - agent: "main"
+      message: "CONTINUATION FIX (env restore): backend/.env and frontend/.env were MISSING (lost on container re-image) and backend deps (apscheduler, imagehash) were not installed. This caused the backend to be down and frontend BACKEND_URL=undefined, so ALL API calls failed -> reported as 'app crashes when reading a message'. Restored both .env files (MONGO_URL, DB_NAME, EMERGENT_LLM_KEY, EXPO_PUBLIC_BACKEND_URL etc), installed deps, restarted services. Verified messaging flow (send -> read thread -> list threads -> unread), billing/status and quota via direct DB session tokens. All working. Premium checkout still needs real STRIPE_API_KEY + STRIPE_PREMIUM_PRICE_ID to function (currently placeholder)."
+    - agent: "main"
       message: "Iteration 9: 8 new features. Backend: sealed catalog+collection, set shopping-list, card-of-the-day, leaderboards/weekly, grading/population, listings/{id}/safety. Test with existing session token. Please regress achievements + bulk scan from iteration 8. Notable: /api/leaderboards/weekly is UNAUTH; others need bearer."
