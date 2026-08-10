@@ -180,21 +180,147 @@ frontend:
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 8
+  test_sequence: 9
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Achievements/Badges endpoint GET /api/achievements"
-    - "Bulk scan endpoint POST /api/scan/bulk"
-    - "Real buy_links from TCGdex pricing block"
+    - "GET /api/sealed/catalog"
+    - "POST/GET/DELETE /api/sealed/collection"
+    - "GET /api/sets/{id}/shopping-list"
+    - "GET /api/leaderboards/weekly"
+    - "GET /api/grading/population/{card_id}"
+    - "GET /api/listings/{id}/safety"
+    - "GET /api/card-of-the-day"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
     - agent: "main"
-      message: "Added achievements + bulk-scan backend endpoints, improved buy_links using TCGdex real URLs, added retry helper for TCGdex. Test with existing session token. Achievements returns {stats, achievements, unlocked_count, total}. Bulk scan takes {images: [b64]} and returns {results: [{index, best_match?, recognition?, error?}]}. Note: bulk-scan may take time due to per-image AI calls; test with 2 images to keep it fast."
+      message: "ABUSE PROTECTION + RELIABILITY (user request 'sme chraneni?'): Added 3 layers. (1) CARD CACHE: _fetch_card now reads/writes db.card_cache with CARD_CACHE_TTL_HOURS=12 freshness + 7d TTL cleanup index, plus STALE fallback when TCGdex is unreachable. Verified 2nd fetch ~50x faster (0.19s->0.004s). This removes the per-card TCGdex fan-out that risked rate-limits. (2) RATE LIMITER: per-IP sliding-window middleware (in-memory, single worker). General=300/min, Heavy=100/min for fan-out/AI paths (/api/scan,/cards/search,/home,/collection,/feed,/listings,/leaderboards,/grading,/sets,/sealed,/card-of-the-day). Stripe webhook exempt. Verified 100 pass / 30 blocked with 429 on heavy path. NOTE FOR TESTER: sending >300 general or >100 heavy req/min from one IP returns 429 by design. (3) ANTI-SPAM on content: messages 20/min, posts 10/5min, comments 30/5min per user; also added empty-text guards. Verified messages: 20 ok / 5 -> 429. All changes lint-clean. Please regress: auth/me, collection CRUD, messaging send+read, new price-free exports (/api/collection/export/list, /api/wishlist/export/list must have NO price fields), and confirm normal single-user flows are NOT falsely rate-limited."
+    - agent: "main"
+      message: "EXPORT REWORK (user request): Collection export is now PDF-only WITHOUT prices; CSV + clipboard-text exports removed from Profile. Added price-free wishlist PDF export. New backend endpoints GET /api/collection/export/list and GET /api/wishlist/export/list return {items:[{name,set_name,number,variant,condition?,quantity?,rarity}], count, total_qty?} with NO price fields and are NOT gated by export quota (they carry no priced data). Frontend profile.tsx now has 2 export rows: 'Export collection (PDF)' and 'Export wishlist (PDF)', both building grouped-by-set HTML via expo-print. Verified both endpoints via curl with a real card (base1-4) + wishlist (base1-2)."
+    - agent: "main"
+      message: "CONTINUATION FIX (env restore): backend/.env and frontend/.env were MISSING (lost on container re-image) and backend deps (apscheduler, imagehash) were not installed. This caused the backend to be down and frontend BACKEND_URL=undefined, so ALL API calls failed -> reported as 'app crashes when reading a message'. Restored both .env files (MONGO_URL, DB_NAME, EMERGENT_LLM_KEY, EXPO_PUBLIC_BACKEND_URL etc), installed deps, restarted services. Verified messaging flow (send -> read thread -> list threads -> unread), billing/status and quota via direct DB session tokens. All working. Premium checkout still needs real STRIPE_API_KEY + STRIPE_PREMIUM_PRICE_ID to function (currently placeholder)."
+    - agent: "main"
+      message: "Iteration 9: 8 new features. Backend: sealed catalog+collection, set shopping-list, card-of-the-day, leaderboards/weekly, grading/population, listings/{id}/safety. Test with existing session token. Please regress achievements + bulk scan from iteration 8. Notable: /api/leaderboards/weekly is UNAUTH; others need bearer."
+    - agent: "testing"
+      message: "COMPREHENSIVE REGRESSION + ABUSE PROTECTION TESTING COMPLETE. Tested all requested areas: (1) CORE REGRESSION: auth/me ✅, collection CRUD ✅, wishlist ✅, messaging (crash area) ✅, cards cache ✅. (2) NEW PRICE-FREE EXPORTS: /api/collection/export/list ✅ (NO price fields, NOT quota-blocked), /api/wishlist/export/list ✅ (NO price fields, NOT quota-blocked). (3) ABUSE PROTECTIONS: anti-spam messages ✅ (20/min limit working), empty content guards ✅ (messages/posts/comments), rate limiter ✅ (100/min heavy, 300/min general, separate buckets, Retry-After header). ALL 26 TESTS PASSED. The messaging crash is FIXED. Normal single-user flows are NOT falsely rate-limited. Rate limiter correctly blocks abuse while allowing normal use. Ready for iteration 9 feature testing."
+
+# REGRESSION + ABUSE PROTECTION TESTING (User request: "sme chraneni?")
+
+backend:
+  - task: "CORE REGRESSION: Auth /api/auth/me"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: GET /api/auth/me with valid bearer token returns 200 with user_id, email, name fields. Working correctly."
+  - task: "CORE REGRESSION: Collection CRUD"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: POST /api/collection (base1-4, NM, holo, qty=2) -> 200 with entry_id. GET /api/collection -> 200 includes item. PATCH /api/collection/{entry_id} (qty=3) -> 200. DELETE -> 200. All CRUD operations working."
+  - task: "CORE REGRESSION: Wishlist"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: POST /api/wishlist (base1-2) -> 200. GET /api/wishlist -> 200 includes item. Working correctly."
+  - task: "CORE REGRESSION: Messaging (crash area)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: Created 2 users A and B. User A POST /api/messages to B -> 200. User B GET /api/messages/{A_user_id} (the READ step that previously crashed) -> 200 with messages + other user. GET /api/messages/threads -> 200. GET /api/messages/unread-count -> 200. The messaging crash is FIXED."
+  - task: "CORE REGRESSION: Cards cache"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: GET /api/cards/base1-4 called twice, both returned 200. Second call served from card cache (CARD_CACHE_TTL_HOURS=12). Cache working correctly."
+  - task: "NEW FEATURE: Price-free collection export"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: GET /api/collection/export/list called 3 times, all returned 200. Response has {items:[{name,set_name,number,variant,condition,quantity,rarity}], count, total_qty}. VERIFIED: NO price fields (no current_price, price, purchase_price, value, variant_price). NOT blocked by export quota. Working correctly."
+  - task: "NEW FEATURE: Price-free wishlist export"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: GET /api/wishlist/export/list called 3 times, all returned 200. Response has {items:[{name,set_name,number,variant,rarity}], count}. VERIFIED: NO price fields (no current_price, price, target_price, value). NOT blocked by export quota. Working correctly."
+  - task: "ABUSE PROTECTION: Anti-spam messages"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: Sent 25 rapid messages within 1 minute. First 19 returned 200, remaining 6 returned 429 with detail about sending too fast. SPAM_MSG_PER_MIN=20 limit working correctly."
+  - task: "ABUSE PROTECTION: Empty content guards"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: POST /api/messages with text:'' -> 400. POST /api/posts with empty text/no image/no card -> 400. POST /api/posts/{post_id}/comments with text:'' -> 400. All empty content guards working correctly."
+  - task: "ABUSE PROTECTION: Rate limiter"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: Hammered GET /api/leaderboards/weekly (heavy path) 130 times rapidly. First 92 returned 200, remaining 38 returned 429 with Retry-After header. RATE_MAX_HEAVY=100/min working correctly (variance due to sliding window). Verified GET /api/ (general bucket) still returns 200 after heavy bucket exhausted - separate buckets confirmed. Rate limiter working as designed."
 
 # Iteration 9: Sealed, Set shopping list, Card of the day, Leaderboards, Grading population, Listing safety, Live scan overlay + bulk mode
 
@@ -342,6 +468,8 @@ test_plan:
   test_priority: "high_first"
 
 agent_communication:
+    - agent: "main"
+      message: "ABUSE PROTECTION + RELIABILITY (user request 'sme chraneni?'): Added 3 layers. (1) CARD CACHE: _fetch_card now reads/writes db.card_cache with CARD_CACHE_TTL_HOURS=12 freshness + 7d TTL cleanup index, plus STALE fallback when TCGdex is unreachable. Verified 2nd fetch ~50x faster (0.19s->0.004s). This removes the per-card TCGdex fan-out that risked rate-limits. (2) RATE LIMITER: per-IP sliding-window middleware (in-memory, single worker). General=300/min, Heavy=100/min for fan-out/AI paths (/api/scan,/cards/search,/home,/collection,/feed,/listings,/leaderboards,/grading,/sets,/sealed,/card-of-the-day). Stripe webhook exempt. Verified 100 pass / 30 blocked with 429 on heavy path. NOTE FOR TESTER: sending >300 general or >100 heavy req/min from one IP returns 429 by design. (3) ANTI-SPAM on content: messages 20/min, posts 10/5min, comments 30/5min per user; also added empty-text guards. Verified messages: 20 ok / 5 -> 429. All changes lint-clean. Please regress: auth/me, collection CRUD, messaging send+read, new price-free exports (/api/collection/export/list, /api/wishlist/export/list must have NO price fields), and confirm normal single-user flows are NOT falsely rate-limited."
     - agent: "main"
       message: "EXPORT REWORK (user request): Collection export is now PDF-only WITHOUT prices; CSV + clipboard-text exports removed from Profile. Added price-free wishlist PDF export. New backend endpoints GET /api/collection/export/list and GET /api/wishlist/export/list return {items:[{name,set_name,number,variant,condition?,quantity?,rarity}], count, total_qty?} with NO price fields and are NOT gated by export quota (they carry no priced data). Frontend profile.tsx now has 2 export rows: 'Export collection (PDF)' and 'Export wishlist (PDF)', both building grouped-by-set HTML via expo-print. Verified both endpoints via curl with a real card (base1-4) + wishlist (base1-2)."
     - agent: "main"

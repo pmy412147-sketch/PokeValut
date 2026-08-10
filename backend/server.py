@@ -2,9 +2,11 @@
 import os
 import uuid
 import json
+import time as _time
 import base64
 import logging
 import asyncio
+from collections import defaultdict, deque
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Any
@@ -56,6 +58,25 @@ FREE_EXPORT_DAILY_LIMIT = int(os.environ.get("FREE_EXPORT_DAILY_LIMIT", "1"))
 SCAN_IMAGE_MAX_DIM = int(os.environ.get("SCAN_IMAGE_MAX_DIM", "1024"))
 SCAN_CACHE_TTL_DAYS = int(os.environ.get("SCAN_CACHE_TTL_DAYS", "30"))
 PUSH_BASE_URL = "https://integrations.emergentagent.com"
+
+# Card data cache (protects TCGdex from our own fan-out load / rate limits)
+CARD_CACHE_TTL_HOURS = int(os.environ.get("CARD_CACHE_TTL_HOURS", "12"))
+
+# --- Rate limiting (per client IP, in-memory sliding window; single worker) ---
+RATE_WINDOW = 60.0
+RATE_MAX_GENERAL = int(os.environ.get("RATE_MAX_GENERAL", "300"))  # req/min per IP
+RATE_MAX_HEAVY = int(os.environ.get("RATE_MAX_HEAVY", "100"))      # req/min per IP for fan-out/AI paths
+_rate_hits: dict = defaultdict(deque)
+_HEAVY_PREFIXES = (
+    "/api/scan", "/api/cards/search", "/api/home", "/api/collection",
+    "/api/feed", "/api/listings", "/api/leaderboards", "/api/grading",
+    "/api/sets", "/api/sealed", "/api/card-of-the-day",
+)
+
+# --- Anti-spam limits for user-generated content ---
+SPAM_MSG_PER_MIN = int(os.environ.get("SPAM_MSG_PER_MIN", "20"))
+SPAM_POST_PER_5MIN = int(os.environ.get("SPAM_POST_PER_5MIN", "10"))
+SPAM_COMMENT_PER_5MIN = int(os.environ.get("SPAM_COMMENT_PER_5MIN", "30"))
 
 # --- HTTP clients ---
 tcgdex_client = httpx.AsyncClient(base_url="https://api.tcgdex.net/v2/en", timeout=15.0)
@@ -414,14 +435,55 @@ def _slim_card(card: dict) -> dict:
 
 
 async def _fetch_card(card_id: str) -> Optional[dict]:
+    """Fetch a card from TCGdex, with a MongoDB cache in front.
+
+    Caching is critical: nearly every screen fans out to this per-card. Without a
+    cache a user with 200 cards would hit TCGdex 200x per Home/Collection load,
+    which quickly triggers rate limits. We serve fresh cache within TTL, refresh on
+    miss, and fall back to STALE cache if TCGdex is unreachable (resilience)."""
+    if not card_id:
+        return None
+    # 1. Fresh cache hit
+    try:
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=CARD_CACHE_TTL_HOURS)
+        doc = await db.card_cache.find_one(
+            {"card_id": card_id, "cached_at": {"$gte": cutoff}}, {"_id": 0, "card": 1}
+        )
+        if doc and doc.get("card"):
+            return doc["card"]
+    except Exception as e:
+        logger.warning(f"card cache read failed: {e}")
+
+    # 2. Refresh from TCGdex
     try:
         r = await _tcgdex_get_with_retry(f"/cards/{card_id}")
     except Exception as e:
         logger.warning(f"tcgdex fetch card failed after retries: {e}")
-        return None
+        return await _stale_card(card_id)
     if r.status_code != 200:
+        return await _stale_card(card_id)
+    card = r.json()
+
+    # 3. Store in cache (best-effort)
+    try:
+        await db.card_cache.update_one(
+            {"card_id": card_id},
+            {"$set": {"card_id": card_id, "card": card, "cached_at": datetime.now(timezone.utc)}},
+            upsert=True,
+        )
+    except Exception as e:
+        logger.warning(f"card cache write failed: {e}")
+    return card
+
+
+async def _stale_card(card_id: str) -> Optional[dict]:
+    """Return any cached copy (even expired) so the app degrades gracefully when
+    TCGdex is down / rate-limiting us."""
+    try:
+        doc = await db.card_cache.find_one({"card_id": card_id}, {"_id": 0, "card": 1})
+        return doc["card"] if doc and doc.get("card") else None
+    except Exception:
         return None
-    return r.json()
 
 
 # ==========================
@@ -1419,10 +1481,24 @@ async def get_thread(other_user_id: str, user: dict = Depends(get_current_user))
     return {"messages": msgs, "other": _public_user(other or {})}
 
 
+async def _anti_spam(collection, user_field: str, user_id: str, window_seconds: int, max_count: int, label: str) -> None:
+    """Reject content creation that exceeds a per-user rolling window (spam guard)."""
+    since = datetime.now(timezone.utc) - timedelta(seconds=window_seconds)
+    n = await collection.count_documents({user_field: user_id, "created_at": {"$gte": since}})
+    if n >= max_count:
+        raise HTTPException(
+            status_code=429,
+            detail=f"You're sending {label} too fast. Please wait a moment and try again.",
+        )
+
+
 @api.post("/messages")
 async def send_message(body: MessageBody, user: dict = Depends(get_current_user)):
     if body.to_user_id == user["user_id"]:
         raise HTTPException(status_code=400, detail="Cannot message yourself")
+    if not (body.text or "").strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+    await _anti_spam(db.messages, "from_id", user["user_id"], 60, SPAM_MSG_PER_MIN, "messages")
     target = await db.users.find_one({"user_id": body.to_user_id}, {"_id": 0})
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
@@ -1483,6 +1559,7 @@ async def _enrich_post(post: dict, viewer_id: Optional[str]) -> dict:
 async def create_post(body: PostBody, user: dict = Depends(get_current_user)):
     if not (body.text or "").strip() and not body.image_base64 and not body.card_id:
         raise HTTPException(status_code=400, detail="Post must have text, image or card")
+    await _anti_spam(db.posts, "user_id", user["user_id"], 300, SPAM_POST_PER_5MIN, "posts")
     post_id = f"post_{uuid.uuid4().hex[:12]}"
     doc = {
         "post_id": post_id,
@@ -1564,6 +1641,9 @@ async def create_comment(post_id: str, body: CommentBody, user: dict = Depends(g
     post = await db.posts.find_one({"post_id": post_id})
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
+    if not (body.text or "").strip():
+        raise HTTPException(status_code=400, detail="Comment cannot be empty")
+    await _anti_spam(db.comments, "user_id", user["user_id"], 300, SPAM_COMMENT_PER_5MIN, "comments")
     doc = {
         "comment_id": f"cmt_{uuid.uuid4().hex[:12]}",
         "post_id": post_id,
@@ -1642,6 +1722,11 @@ async def _startup():
     await db.posts.create_index([("user_id", 1), ("created_at", -1)])
     await db.posts.create_index("created_at")
     await db.comments.create_index([("post_id", 1), ("created_at", 1)])
+
+    # Card data cache: unique per card + TTL cleanup after 7 days (freshness is
+    # enforced in the query via CARD_CACHE_TTL_HOURS; this index just purges junk).
+    await db.card_cache.create_index("card_id", unique=True)
+    await db.card_cache.create_index("cached_at", expireAfterSeconds=7 * 24 * 3600)
 
     # Daily job at 03:00 UTC
     scheduler.add_job(record_prices_and_check_alerts, "cron", hour=3, minute=0, id="daily_prices")
@@ -2899,6 +2984,43 @@ async def scan_export_quota(user: dict = Depends(get_current_user)):
             "remaining": None if is_premium else max(0, FREE_EXPORT_DAILY_LIMIT - exports_used),
         },
     }
+
+
+def _client_ip(request: Request) -> str:
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    """Lightweight per-IP sliding-window rate limiter. Protects us from abuse and
+    from amplifying load onto TCGdex/AI. Heavy (fan-out / AI) paths get a tighter
+    cap than the rest. Stripe webhook is never throttled."""
+    path = request.url.path
+    if not path.startswith("/api") or path == "/api/stripe/webhook":
+        return await call_next(request)
+
+    ip = _client_ip(request)
+    heavy = any(path.startswith(p) for p in _HEAVY_PREFIXES)
+    limit = RATE_MAX_HEAVY if heavy else RATE_MAX_GENERAL
+    key = f"{ip}:{'h' if heavy else 'g'}"
+
+    now = _time.monotonic()
+    cutoff = now - RATE_WINDOW
+    dq = _rate_hits[key]
+    while dq and dq[0] < cutoff:
+        dq.popleft()
+    if len(dq) >= limit:
+        retry_after = max(1, int(RATE_WINDOW - (now - dq[0]))) if dq else int(RATE_WINDOW)
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Too many requests. Please slow down and try again shortly."},
+            headers={"Retry-After": str(retry_after)},
+        )
+    dq.append(now)
+    return await call_next(request)
 
 
 app.include_router(api)
