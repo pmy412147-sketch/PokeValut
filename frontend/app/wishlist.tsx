@@ -5,8 +5,8 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Image,
 } from "react-native";
+import { CardImage } from "@/src/components/CardImage";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -74,7 +74,7 @@ export default function Wishlist() {
                 }
               >
                 {item.image ? (
-                  <Image source={{ uri: item.image }} style={styles.img} />
+                  <CardImage source={{ uri: item.image }} style={styles.img} />
                 ) : (
                   <View style={[styles.img, { backgroundColor: colors.surfaceTertiary }]} />
                 )}

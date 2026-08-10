@@ -839,11 +839,17 @@ async def _identify_one(image_base64: str) -> dict:
 # Collection
 # ==========================
 async def _enrich_items(items: list) -> list:
-    """Attach current price and image for each collection/wishlist item, respecting variant."""
+    """Attach current price and image for each collection/wishlist item, respecting variant.
+    Card fetches run in PARALLEL (was sequential) — big speed-up on cold cache."""
+    if not items:
+        return items
+    cards = await asyncio.gather(
+        *[_fetch_card(it["card_id"]) for it in items], return_exceptions=True
+    )
+    multipliers = {"NM": 1.00, "LP": 0.85, "MP": 0.65, "HP": 0.45, "DMG": 0.25}
     out = []
-    for it in items:
-        card = await _fetch_card(it["card_id"])
-        if card:
+    for it, card in zip(items, cards):
+        if isinstance(card, dict):
             slim = _slim_card(card)
             base_price = slim.get("price")
             cond_prices = slim.get("prices_by_condition") or {}
@@ -851,7 +857,6 @@ async def _enrich_items(items: list) -> list:
             variant = it.get("variant", "normal")
             # Variant price × condition multiplier
             variant_price = _card_price_by_variant(card, variant) or base_price
-            multipliers = {"NM": 1.00, "LP": 0.85, "MP": 0.65, "HP": 0.45, "DMG": 0.25}
             mult = multipliers.get(cond, 1.0)
             current = round((variant_price or 0) * mult, 2) if variant_price else (cond_prices.get(cond) or base_price)
             it["current_price"] = current
@@ -1012,20 +1017,30 @@ async def home_dashboard(user: dict = Depends(get_current_user)):
     total_cost = sum((i.get("purchase_price") or 0) * (i.get("quantity", 1)) for i in enriched)
     gain = total_value - total_cost
 
-    # Movers: per-card diff between latest and 7 days ago
+    # Movers + sparkline share the same 7-day price_history window.
+    # ONE query for all cards (was 2N sequential queries).
     card_ids = list({i["card_id"] for i in enriched})
     since = datetime.now(timezone.utc) - timedelta(days=7)
+    by_card: dict = defaultdict(list)
+    if card_ids:
+        history_docs = await db.price_history.find(
+            {"card_id": {"$in": card_ids}, "ts": {"$gte": since}}, {"_id": 0}
+        ).sort("ts", 1).to_list(len(card_ids) * 40 + 100)
+        for d in history_docs:
+            by_card[d["card_id"]].append(d)
+
+    enriched_by_id = {}
+    for i in enriched:
+        enriched_by_id.setdefault(i["card_id"], i)
+
     movers = []
-    for cid in card_ids:
-        entries = await db.price_history.find(
-            {"card_id": cid, "ts": {"$gte": since}}, {"_id": 0}
-        ).sort("ts", 1).to_list(30)
+    for cid, entries in by_card.items():
         if len(entries) >= 2:
             old = entries[0]["price"]
             new = entries[-1]["price"]
             if old and old > 0:
                 pct = (new - old) / old * 100
-                card_item = next((i for i in enriched if i["card_id"] == cid), {})
+                card_item = enriched_by_id.get(cid, {})
                 movers.append(
                     {
                         "card_id": cid,
@@ -1037,8 +1052,18 @@ async def home_dashboard(user: dict = Depends(get_current_user)):
                 )
     movers.sort(key=lambda m: abs(m["change_pct"]), reverse=True)
 
-    # Portfolio 7-day sparkline
-    sparkline = await _portfolio_sparkline(user["user_id"], enriched, days=7)
+    # Portfolio 7-day sparkline from the same fetched data
+    qty_by_card: dict = defaultdict(int)
+    for i in enriched:
+        qty_by_card[i["card_id"]] += i.get("quantity", 1)
+    buckets: dict = defaultdict(float)
+    for cid, entries in by_card.items():
+        q = qty_by_card.get(cid, 1)
+        for e in entries:
+            ts = e["ts"]
+            day_key = ts.strftime("%Y-%m-%d") if isinstance(ts, datetime) else str(ts)[:10]
+            buckets[day_key] += (e["price"] or 0) * q
+    sparkline = [{"date": k, "value": round(v, 2)} for k, v in sorted(buckets.items())]
 
     return {
         "total_value": round(total_value, 2),
@@ -1304,10 +1329,18 @@ async def user_listings(user_id: str):
 
 
 async def _enrich_listings(listings: list) -> list:
+    if not listings:
+        return listings
+    # Fetch all cards + sellers in parallel (was sequential per listing).
+    cards = await asyncio.gather(
+        *[_fetch_card(l["card_id"]) for l in listings], return_exceptions=True
+    )
+    seller_ids = list({l["seller_id"] for l in listings})
+    seller_docs = await db.users.find({"user_id": {"$in": seller_ids}}, {"_id": 0}).to_list(len(seller_ids) or 1)
+    sellers = {s["user_id"]: s for s in seller_docs}
     out = []
-    for l in listings:
-        c = await _fetch_card(l["card_id"])
-        if c:
+    for l, c in zip(listings, cards):
+        if isinstance(c, dict):
             slim = _slim_card(c)
             l["card"] = {
                 "card_id": slim["card_id"],
@@ -1316,7 +1349,7 @@ async def _enrich_listings(listings: list) -> list:
                 "set_name": slim["set_name"],
                 "market_price": slim["price"],
             }
-        seller = await db.users.find_one({"user_id": l["seller_id"]}, {"_id": 0})
+        seller = sellers.get(l["seller_id"])
         if seller:
             l["seller"] = _public_user(seller)
         out.append(l)
@@ -2253,18 +2286,24 @@ async def portfolio_history(days: int = 30, user: dict = Depends(get_current_use
     if not items:
         return {"series": []}
     since = datetime.now(timezone.utc) - timedelta(days=days)
-    # For each day, sum (price × qty) using the latest observed price up to that day.
-    # Simpler: bucket every history entry into its day, then compute daily portfolio total.
-    buckets: dict = {}  # {date: {card_id: latest_price}}
+    # Aggregate quantity per unique card, then ONE price_history query (was N sequential).
+    qty_by_card: dict = defaultdict(int)
+    card_ids: list = []
     for it in items:
-        entries = await db.price_history.find(
-            {"card_id": it["card_id"], "ts": {"$gte": since}}, {"_id": 0}
-        ).sort("ts", 1).to_list(days * 5 + 5)
-        for e in entries:
-            ts = e["ts"]
-            day_key = ts.strftime("%Y-%m-%d") if isinstance(ts, datetime) else str(ts)[:10]
-            b = buckets.setdefault(day_key, {})
-            b[it["card_id"]] = (e["price"] or 0) * it.get("quantity", 1)
+        if it["card_id"] not in qty_by_card:
+            card_ids.append(it["card_id"])
+        qty_by_card[it["card_id"]] += it.get("quantity", 1)
+
+    history_docs = await db.price_history.find(
+        {"card_id": {"$in": card_ids}, "ts": {"$gte": since}}, {"_id": 0}
+    ).sort("ts", 1).to_list(len(card_ids) * (days * 5 + 5) + 200)
+
+    buckets: dict = {}  # {date: {card_id: value}}; later entries in a day overwrite (latest price)
+    for e in history_docs:
+        ts = e["ts"]
+        day_key = ts.strftime("%Y-%m-%d") if isinstance(ts, datetime) else str(ts)[:10]
+        b = buckets.setdefault(day_key, {})
+        b[e["card_id"]] = (e["price"] or 0) * qty_by_card.get(e["card_id"], 1)
     # Build series (running: cards with no entry that day inherit last known value)
     all_days = sorted(buckets.keys())
     last_per_card: dict = {}

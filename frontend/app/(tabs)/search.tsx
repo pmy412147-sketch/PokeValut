@@ -5,13 +5,13 @@ import {
   StyleSheet,
   TextInput,
   FlatList,
-  Image,
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
+import { CardImage } from "@/src/components/CardImage";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -266,7 +266,7 @@ export default function Market() {
               >
                 <View>
                   {item.image ? (
-                    <Image source={{ uri: item.image }} style={styles.cardImg} />
+                    <CardImage source={{ uri: item.image }} style={styles.cardImg} />
                   ) : (
                     <View style={[styles.cardImg, styles.cardImgPlaceholder]}>
                       <Ionicons name="image-outline" size={26} color={colors.muted} />
@@ -312,7 +312,7 @@ export default function Market() {
                 onPress={() => router.push({ pathname: "/listing/[id]", params: { id: item.listing_id } })}
               >
                 {item.card?.image ? (
-                  <Image source={{ uri: item.card.image }} style={styles.listingImg} />
+                  <CardImage source={{ uri: item.card.image }} style={styles.listingImg} />
                 ) : (
                   <View style={[styles.listingImg, { backgroundColor: colors.surfaceTertiary }]} />
                 )}
@@ -356,7 +356,7 @@ export default function Market() {
                 onPress={() => router.push({ pathname: "/user/[id]", params: { id: item.user_id } })}
               >
                 {item.picture ? (
-                  <Image source={{ uri: item.picture }} style={styles.userAvatar} />
+                  <CardImage source={{ uri: item.picture }} style={styles.userAvatar} />
                 ) : (
                   <View style={[styles.userAvatar, { alignItems: "center", justifyContent: "center" }]}>
                     <Ionicons name="person" size={18} color={colors.onSurface} />

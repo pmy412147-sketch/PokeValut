@@ -4,13 +4,13 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  Image,
   TouchableOpacity,
   ActivityIndicator,
   Dimensions,
   Alert,
   Linking,
 } from "react-native";
+import { CardImage } from "@/src/components/CardImage";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -185,7 +185,7 @@ export default function CardDetail() {
       <ScrollView contentContainerStyle={{ paddingBottom: 160 + insets.bottom }}>
         <View style={styles.hero}>
           {card.image ? (
-            <Image source={{ uri: card.image }} style={styles.heroImg} blurRadius={10} />
+            <CardImage source={{ uri: card.image }} style={styles.heroImg} blurRadius={10} />
           ) : (
             <View style={[styles.heroImg, { backgroundColor: colors.surfaceSecondary }]} />
           )}
@@ -207,7 +207,7 @@ export default function CardDetail() {
           </SafeAreaView>
           <View style={styles.heroContent}>
             {card.image ? (
-              <Image source={{ uri: card.image }} style={styles.cardArt} />
+              <CardImage source={{ uri: card.image }} style={styles.cardArt} contentFit="contain" />
             ) : null}
           </View>
         </View>

@@ -5,10 +5,10 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Image,
   RefreshControl,
   Alert,
 } from "react-native";
+import { CardImage } from "@/src/components/CardImage";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -171,7 +171,7 @@ export default function Collection() {
                   }
                 >
                   {item.image ? (
-                    <Image source={{ uri: item.image }} style={styles.rowImg} />
+                    <CardImage source={{ uri: item.image }} style={styles.rowImg} />
                   ) : (
                     <View style={[styles.rowImg, { backgroundColor: colors.surfaceTertiary }]} />
                   )}

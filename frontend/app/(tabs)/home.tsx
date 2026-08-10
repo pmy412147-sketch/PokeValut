@@ -6,9 +6,9 @@ import {
   ScrollView,
   RefreshControl,
   TouchableOpacity,
-  Image,
   Dimensions,
 } from "react-native";
+import { CardImage } from "@/src/components/CardImage";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -125,7 +125,7 @@ export default function Home() {
               style={styles.avatar}
             >
               {user?.picture ? (
-                <Image source={{ uri: user.picture }} style={styles.avatarImg} />
+                <CardImage source={{ uri: user.picture }} style={styles.avatarImg} />
               ) : (
                 <Ionicons name="person" size={18} color={colors.onSurface} />
               )}
@@ -345,7 +345,7 @@ export default function Home() {
                   <Text style={styles.cotdRibbonText}>CARD OF THE DAY</Text>
                 </View>
                 {cotd.image ? (
-                  <Image source={{ uri: cotd.image }} style={styles.cotdImg} />
+                  <CardImage source={{ uri: cotd.image }} style={styles.cotdImg} />
                 ) : (
                   <View style={[styles.cotdImg, { backgroundColor: colors.surfaceTertiary }]} />
                 )}
@@ -392,7 +392,7 @@ export default function Home() {
                     >
                       <View>
                         {m.image ? (
-                          <Image source={{ uri: m.image }} style={styles.moverImg} />
+                          <CardImage source={{ uri: m.image }} style={styles.moverImg} />
                         ) : (
                           <View style={[styles.moverImg, { backgroundColor: colors.surfaceTertiary }]} />
                         )}
