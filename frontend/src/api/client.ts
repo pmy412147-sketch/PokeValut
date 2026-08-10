@@ -111,6 +111,30 @@ export const getOwnedIds = () =>
 export const getVariants = () =>
   req<{ variants: { code: string; label: string }[] }>("/api/variants", { auth: false });
 
+// Premium / Billing
+export const getBillingStatus = () =>
+  req<{
+    is_premium: boolean;
+    subscription_status: string | null;
+    current_period_end: number | null;
+    price_eur: number;
+    features: string[];
+  }>("/api/billing/status");
+export const createCheckoutSession = () =>
+  req<{ url: string; session_id: string }>("/api/billing/checkout-session", {
+    method: "POST",
+  });
+export const cancelPremium = () =>
+  req<{ cancel_at_period_end: boolean; current_period_end?: number }>("/api/billing/cancel", {
+    method: "POST",
+  });
+export const getQuota = () =>
+  req<{
+    is_premium: boolean;
+    scans: { used: number; limit: number | null; remaining: number | null };
+    exports: { used: number; limit: number | null; remaining: number | null };
+  }>("/api/quota");
+
 // Achievements
 export const getAchievements = () =>
   req<{

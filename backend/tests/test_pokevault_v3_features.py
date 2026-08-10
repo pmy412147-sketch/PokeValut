@@ -186,14 +186,15 @@ class TestCsvExport:
         assert d["filename"] == "pokevault_collection.csv"
         assert d["count"] == 3
         csv = d["csv"]
-        header = "card_id,name,set_name,condition,quantity,purchase_price,current_price,value"
+        header = "card_id,name,set_name,number,variant,condition,quantity,purchase_price,current_price,value"
         assert csv.startswith(header), csv[:200]
         lines = csv.split("\n")
         assert len(lines) == 4, f"expected 4 lines (header+3), got {len(lines)}: {lines}"
-        # each data row has 8 comma-separated fields
+        # each data row has 10 comma-separated fields
+        expected_cols = header.count(",") + 1
         for row in lines[1:]:
             parts = row.split(",")
-            assert len(parts) == 8, f"row must have 8 fields: {row!r} → {len(parts)}"
+            assert len(parts) == expected_cols, f"row must have {expected_cols} fields: {row!r} → {len(parts)}"
 
 
 # ---------- Set completion ----------

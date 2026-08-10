@@ -58,8 +58,13 @@ export default function Scan() {
         setTimeout(() => setResult(null), 1200);
       }
     } catch (e: any) {
-      setError(e?.message || "Recognition failed");
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      if (e?.status === 429) {
+        setError(e?.message || "Daily scan limit reached");
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      } else {
+        setError(e?.message || "Recognition failed");
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      }
     } finally {
       setScanning(false);
     }
@@ -266,6 +271,16 @@ export default function Scan() {
         ) : error ? (
           <View style={styles.resultCard}>
             <Text style={[styles.resultTitle, { color: colors.error }]}>{error}</Text>
+            {error?.includes("Daily scan limit") ? (
+              <TouchableOpacity
+                onPress={() => router.push("/premium")}
+                style={styles.upgradeBtn}
+                testID="scan-upgrade"
+              >
+                <Ionicons name="diamond" size={16} color={colors.onBrandPrimary} />
+                <Text style={styles.upgradeText}>Upgrade to Premium</Text>
+              </TouchableOpacity>
+            ) : null}
             <TouchableOpacity onPress={() => setError(null)} style={styles.dismissBtn}>
               <Text style={{ color: colors.onSurface }}>Dismiss</Text>
             </TouchableOpacity>
@@ -484,6 +499,18 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontSize: 14,
   },
+  upgradeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: spacing.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brand,
+  },
+  upgradeText: { color: colors.onBrandPrimary, fontWeight: "800", fontSize: 13 },
   reticleWrap: {
     flex: 1,
     alignItems: "center",

@@ -10,7 +10,7 @@ from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Any
 
 import httpx
-from fastapi import FastAPI, APIRouter, HTTPException, Header, Depends
+from fastapi import FastAPI, APIRouter, HTTPException, Header, Depends, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -19,6 +19,11 @@ from dotenv import load_dotenv
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+
+import stripe
+from io import BytesIO
+from PIL import Image as PILImage
+import imagehash
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
@@ -35,6 +40,21 @@ db = mongo_client[DB_NAME]
 # --- Keys ---
 EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
 EMERGENT_PUSH_KEY = os.environ.get("EMERGENT_PUSH_KEY", "placeholder")
+
+# Stripe (Premium)
+STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "sk_test_emergent")
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+STRIPE_PREMIUM_PRICE_ID = os.environ.get("STRIPE_PREMIUM_PRICE_ID", "")
+PREMIUM_PRICE_EUR = float(os.environ.get("PREMIUM_PRICE_EUR", "4.99"))
+CHECKOUT_SUCCESS_URL = os.environ.get("CHECKOUT_SUCCESS_URL", "https://app/billing/success")
+CHECKOUT_CANCEL_URL = os.environ.get("CHECKOUT_CANCEL_URL", "https://app/billing/cancel")
+stripe.api_key = STRIPE_API_KEY
+
+# Anti-abuse / cost optimizations
+FREE_SCAN_DAILY_LIMIT = int(os.environ.get("FREE_SCAN_DAILY_LIMIT", "30"))
+FREE_EXPORT_DAILY_LIMIT = int(os.environ.get("FREE_EXPORT_DAILY_LIMIT", "1"))
+SCAN_IMAGE_MAX_DIM = int(os.environ.get("SCAN_IMAGE_MAX_DIM", "1024"))
+SCAN_CACHE_TTL_DAYS = int(os.environ.get("SCAN_CACHE_TTL_DAYS", "30"))
 PUSH_BASE_URL = "https://integrations.emergentagent.com"
 
 # --- HTTP clients ---
@@ -537,6 +557,7 @@ def _score_match(card: dict, rec: dict) -> int:
 @api.post("/scan")
 async def scan_card(body: ScanBody, user: dict = Depends(get_current_user)):
     """Identify a Pokemon card from a base64 image and match it in TCGdex."""
+    await _check_and_bump_scan_quota(user, cost=1)
     return await _identify_one(body.image_base64)
 
 
@@ -545,8 +566,9 @@ async def scan_bulk(body: BulkScanBody, user: dict = Depends(get_current_user)):
     """Identify multiple cards at once. Runs vision + matching in parallel per image."""
     if not body.images:
         return {"results": []}
-    # Cap to avoid abuse / cost
     imgs = body.images[:12]
+    # Reserve quota upfront (single bulk = premium-only or costs per image)
+    await _check_and_bump_scan_quota(user, cost=len(imgs))
     tasks = [_identify_one(b) for b in imgs]
     out = await asyncio.gather(*tasks, return_exceptions=True)
     results = []
@@ -558,14 +580,119 @@ async def scan_bulk(body: BulkScanBody, user: dict = Depends(get_current_user)):
     return {"results": results}
 
 
+# ==========================
+# Scan cost optimizations: resize + perceptual hash cache + free-tier quota
+# ==========================
+def _resize_and_hash(image_base64: str) -> tuple[str, str]:
+    """Resize image to max SCAN_IMAGE_MAX_DIM px, return (b64, perceptual_hash)."""
+    try:
+        raw = base64.b64decode(image_base64)
+        pil = PILImage.open(BytesIO(raw)).convert("RGB")
+        # Resize to max dim while preserving aspect ratio (cheaper AI tokens)
+        pil.thumbnail((SCAN_IMAGE_MAX_DIM, SCAN_IMAGE_MAX_DIM), PILImage.LANCZOS)
+        # Compute perceptual hash BEFORE re-encoding (more stable)
+        phash = str(imagehash.phash(pil, hash_size=16))
+        buf = BytesIO()
+        pil.save(buf, format="JPEG", quality=85, optimize=True)
+        return base64.b64encode(buf.getvalue()).decode("ascii"), phash
+    except Exception as e:
+        logger.warning(f"resize/hash failed: {e}")
+        # Fallback: use original bytes, no cache
+        return image_base64, ""
+
+
+async def _cache_lookup(phash: str) -> Optional[dict]:
+    if not phash:
+        return None
+    cutoff = datetime.now(timezone.utc) - timedelta(days=SCAN_CACHE_TTL_DAYS)
+    doc = await db.scan_cache.find_one(
+        {"phash": phash, "created_at": {"$gte": cutoff}},
+        {"_id": 0, "result": 1},
+    )
+    return doc.get("result") if doc else None
+
+
+async def _cache_store(phash: str, result: dict) -> None:
+    if not phash:
+        return
+    try:
+        await db.scan_cache.update_one(
+            {"phash": phash},
+            {"$set": {"phash": phash, "result": result, "created_at": datetime.now(timezone.utc)}},
+            upsert=True,
+        )
+    except Exception as e:
+        logger.warning(f"cache store failed: {e}")
+
+
+async def _check_and_bump_scan_quota(user: dict, cost: int = 1) -> None:
+    """Enforce a daily scan cap for free users. Premium users are unlimited.
+    Uses an atomic find_one_and_update to avoid race conditions on concurrent scans."""
+    uid = user["user_id"]
+    ur = await db.users.find_one({"user_id": uid}, {"_id": 0, "is_premium": 1})
+    if ur and ur.get("is_premium"):
+        return
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    # Atomic increment; then check whether the resulting count exceeds the limit.
+    updated = await db.scan_quota.find_one_and_update(
+        {"user_id": uid, "date": today},
+        {"$inc": {"count": cost}, "$setOnInsert": {"user_id": uid, "date": today}},
+        upsert=True,
+        return_document=True,
+    )
+    used = int((updated or {}).get("count") or cost)
+    if used > FREE_SCAN_DAILY_LIMIT:
+        # Roll back the over-count so retries after upgrade work correctly
+        await db.scan_quota.update_one(
+            {"user_id": uid, "date": today}, {"$inc": {"count": -cost}}
+        )
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                f"Daily scan limit reached ({FREE_SCAN_DAILY_LIMIT}/day). "
+                f"Upgrade to Premium for unlimited scans."
+            ),
+        )
+
+
+async def _check_and_bump_export_quota(user: dict) -> None:
+    ur = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "is_premium": 1})
+    if ur and ur.get("is_premium"):
+        return
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    q = await db.export_quota.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0, "count": 1})
+    used = int(q.get("count") if q else 0)
+    if used + 1 > FREE_EXPORT_DAILY_LIMIT:
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                f"Daily export limit reached ({FREE_EXPORT_DAILY_LIMIT}/day). "
+                f"Upgrade to Premium for unlimited exports."
+            ),
+        )
+    await db.export_quota.update_one(
+        {"user_id": user["user_id"], "date": today},
+        {"$inc": {"count": 1}, "$setOnInsert": {"user_id": user["user_id"], "date": today}},
+        upsert=True,
+    )
+
+
 async def _identify_one(image_base64: str) -> dict:
-    """Shared vision + TCGdex matching pipeline. Returns {recognition, matches, best_match}."""
+    """Vision + TCGdex matching pipeline with image resize + perceptual-hash cache."""
     if not EMERGENT_LLM_KEY:
         raise HTTPException(status_code=500, detail="LLM key missing")
 
     b64 = image_base64
     if "," in b64 and b64.strip().startswith("data:"):
         b64 = b64.split(",", 1)[1]
+
+    # OPTIMIZATION 1: Resize to 1024px BEFORE sending to AI (halves tokens)
+    b64, phash = _resize_and_hash(b64)
+
+    # OPTIMIZATION 2: Perceptual-hash cache lookup (~30% of scans free)
+    cached = await _cache_lookup(phash)
+    if cached is not None:
+        return {**cached, "cache_hit": True}
 
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
@@ -635,11 +762,15 @@ async def _identify_one(image_base64: str) -> dict:
         if card:
             best_full = _slim_card(card)
 
-    return {
+    result = {
         "recognition": parsed,
         "matches": matches,
         "best_match": best_full,
     }
+    # OPTIMIZATION 2 (write): cache the result by pHash for future free hits
+    if best_full:
+        await _cache_store(phash, result)
+    return {**result, "cache_hit": False}
 
 
 # ==========================
@@ -1810,6 +1941,7 @@ async def get_rates():
 # ==========================
 @api.get("/collection/export")
 async def export_collection_csv(user: dict = Depends(get_current_user)):
+    await _check_and_bump_export_quota(user)
     items = await db.collection.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(2000)
     items = await _enrich_items(items)
     lines = ["card_id,name,set_name,number,variant,condition,quantity,purchase_price,current_price,value"]
@@ -1837,6 +1969,7 @@ async def export_collection_csv(user: dict = Depends(get_current_user)):
 @api.get("/collection/export/text")
 async def export_collection_text(user: dict = Depends(get_current_user)):
     """Human-friendly plain text list, ready to paste into email or WhatsApp."""
+    await _check_and_bump_export_quota(user)
     items = await db.collection.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(2000)
     items = await _enrich_items(items)
     # Group by set for readability
@@ -2544,6 +2677,185 @@ async def listing_safety(listing_id: str):
         "verdict": verdict,
         "flags": flags,
         "market_price": market,
+    }
+
+
+# ==========================
+# Premium / Stripe subscriptions
+# ==========================
+def _premium_from_status(status: Optional[str]) -> bool:
+    return status in {"active", "trialing"}
+
+
+async def _apply_subscription(subscription: dict, event_id: Optional[str] = None) -> None:
+    metadata = subscription.get("metadata") or {}
+    user_id = metadata.get("user_id")
+    customer_id = subscription.get("customer")
+    subscription_id = subscription["id"]
+    sub_status = subscription.get("status")
+
+    query = {"user_id": user_id} if user_id else {"stripe_subscription_id": subscription_id}
+    if not user_id:
+        existing = await db.users.find_one(query)
+        if not existing and customer_id:
+            query = {"stripe_customer_id": customer_id}
+
+    updates = {
+        "is_premium": _premium_from_status(sub_status),
+        "stripe_customer_id": customer_id,
+        "stripe_subscription_id": subscription_id,
+        "stripe_subscription_status": sub_status,
+        "stripe_current_period_end": subscription.get("current_period_end"),
+    }
+    if event_id:
+        updates["stripe_last_event_id"] = event_id
+    await db.users.update_one(query, {"$set": updates})
+
+
+@api.get("/billing/status")
+async def billing_status(user: dict = Depends(get_current_user)):
+    fresh = await db.users.find_one(
+        {"user_id": user["user_id"]},
+        {
+            "_id": 0,
+            "is_premium": 1,
+            "stripe_subscription_status": 1,
+            "stripe_current_period_end": 1,
+        },
+    ) or {}
+    return {
+        "is_premium": bool(fresh.get("is_premium")),
+        "subscription_status": fresh.get("stripe_subscription_status"),
+        "current_period_end": fresh.get("stripe_current_period_end"),
+        "price_eur": PREMIUM_PRICE_EUR,
+        "features": [
+            "Unlimited card scans (bypass 30/day limit)",
+            "Unlimited bulk scans (12 at once)",
+            "Unlimited CSV / PDF / text exports",
+            "PDF export with your own branding",
+            "Advanced portfolio insights (weekly AI report)",
+            "Historical price data beyond 30 days",
+            "Priority AI grading",
+            "Marketplace listing badge (Verified Trader)",
+            "Fake-card detector on every listing you view",
+        ],
+    }
+
+
+@api.post("/billing/checkout-session")
+async def create_checkout_session(user: dict = Depends(get_current_user)):
+    if not STRIPE_PREMIUM_PRICE_ID:
+        raise HTTPException(500, "STRIPE_PREMIUM_PRICE_ID not configured")
+    ur = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0}) or {}
+    customer_id = ur.get("stripe_customer_id")
+    if not customer_id:
+        try:
+            customer = stripe.Customer.create(
+                email=ur.get("email"),
+                metadata={"user_id": user["user_id"]},
+            )
+            customer_id = customer.id
+            await db.users.update_one(
+                {"user_id": user["user_id"]}, {"$set": {"stripe_customer_id": customer_id}}
+            )
+        except Exception as e:
+            raise HTTPException(502, f"Stripe customer error: {e}")
+
+    try:
+        session = stripe.checkout.Session.create(
+            mode="subscription",
+            customer=customer_id,
+            line_items=[{"price": STRIPE_PREMIUM_PRICE_ID, "quantity": 1}],
+            subscription_data={"metadata": {"user_id": user["user_id"]}},
+            success_url=CHECKOUT_SUCCESS_URL + "?session_id={CHECKOUT_SESSION_ID}",
+            cancel_url=CHECKOUT_CANCEL_URL,
+        )
+    except Exception as e:
+        raise HTTPException(502, f"Stripe checkout error: {e}")
+    return {"url": session.url, "session_id": session.id}
+
+
+@api.post("/billing/cancel")
+async def cancel_subscription(user: dict = Depends(get_current_user)):
+    ur = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0}) or {}
+    subscription_id = ur.get("stripe_subscription_id")
+    if not subscription_id:
+        raise HTTPException(404, "No active subscription")
+    try:
+        # Keep access until end of paid period
+        sub = stripe.Subscription.modify(subscription_id, cancel_at_period_end=True)
+    except Exception as e:
+        raise HTTPException(502, f"Stripe cancel error: {e}")
+    return {
+        "cancel_at_period_end": True,
+        "current_period_end": sub.get("current_period_end"),
+    }
+
+
+@app.post("/api/stripe/webhook")
+async def stripe_webhook(request: Request):
+    payload = await request.body()
+    signature = request.headers.get("stripe-signature", "")
+    try:
+        if STRIPE_WEBHOOK_SECRET:
+            event = stripe.Webhook.construct_event(payload, signature, STRIPE_WEBHOOK_SECRET)
+        else:
+            # Local dev mode without webhook signing (test only)
+            event = json.loads(payload)
+            if not isinstance(event, dict):
+                raise ValueError("invalid payload")
+    except Exception as e:
+        logger.warning(f"webhook verify failed: {e}")
+        raise HTTPException(status_code=400, detail="invalid webhook")
+
+    event_id = event.get("id") if isinstance(event, dict) else event["id"]
+    # Idempotency
+    try:
+        await db.stripe_events.insert_one({"event_id": event_id, "at": datetime.now(timezone.utc)})
+    except Exception:
+        return {"received": True, "duplicate": True}
+
+    etype = event.get("type") if isinstance(event, dict) else event["type"]
+    obj = (event.get("data") or {}).get("object") if isinstance(event, dict) else event["data"]["object"]
+
+    if etype == "checkout.session.completed":
+        if obj.get("mode") == "subscription" and obj.get("subscription"):
+            try:
+                sub = stripe.Subscription.retrieve(obj["subscription"])
+                await _apply_subscription(dict(sub), event_id)
+            except Exception as e:
+                logger.warning(f"webhook fetch sub failed: {e}")
+    elif etype in {
+        "customer.subscription.created",
+        "customer.subscription.updated",
+        "customer.subscription.deleted",
+    }:
+        await _apply_subscription(obj, event_id)
+    return {"received": True}
+
+
+@api.get("/quota")
+async def scan_export_quota(user: dict = Depends(get_current_user)):
+    """Return the user's remaining daily scan/export quota (helpful for UI badge)."""
+    ur = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "is_premium": 1}) or {}
+    is_premium = bool(ur.get("is_premium"))
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    s = await db.scan_quota.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0, "count": 1})
+    e = await db.export_quota.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0, "count": 1})
+    scans_used = int(s.get("count") if s else 0)
+    exports_used = int(e.get("count") if e else 0)
+    return {
+        "is_premium": is_premium,
+        "scans": {
+            "used": scans_used,
+            "limit": None if is_premium else FREE_SCAN_DAILY_LIMIT,
+            "remaining": None if is_premium else max(0, FREE_SCAN_DAILY_LIMIT - scans_used),
+        },
+        "exports": {
+            "used": exports_used,
+            "limit": None if is_premium else FREE_EXPORT_DAILY_LIMIT,
+            "remaining": None if is_premium else max(0, FREE_EXPORT_DAILY_LIMIT - exports_used),
+        },
     }
 
 

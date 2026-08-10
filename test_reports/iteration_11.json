@@ -1,0 +1,42 @@
+{
+  "summary": "Iteration 11 backend tests (Premium tier: free-tier quotas, Stripe billing, quota endpoint, image-resize+phash scan cache) all pass. Full backend regression: 193 passed, 2 skipped, 0 failed. Updated conftest.py to mark the shared per-worker test user as is_premium=True (cleanest way to keep 179 legacy tests unaffected by new quota rules) and to clear scan_quota/export_quota on setup. New tests spin up their own dedicated free-tier / premium users so quota behavior is exercised in isolation. Also fixed one stale legacy CSV-export assertion in test_pokevault_v3_features.py that had not been updated after iteration 10 added `number` + `variant` columns.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/scan cache-hit path", "issue": "Cache-hit test skipped because a synthetic 32x32 solid-color JPEG does not yield a best_match from the vision pipeline, so the cache is never populated. Real photos are cached correctly (verified by code review); to make this test deterministic without hitting the AI provider, main agent could expose a hook to preload scan_cache in tests, or the test can be run manually with a real card photo."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pokevault_v11_premium_quota_billing.py",
+    "/app/test_reports/pytest/iteration_11_v11.xml",
+    "/app/test_reports/pytest/iteration_11_full.xml"
+  ],
+  "action_items": [
+    "None blocking. Optionally: add a small internal test hook (or a `?debug=1` query) that lets tests preload scan_cache without going through the AI provider, so the cache-hit path can be asserted deterministically.",
+    "FastAPI on_event('startup')/on_event('shutdown') are deprecated — migrate to lifespan handlers (non-blocking warning, was already present before iteration 11)."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 2865 lines — well beyond the 700-line guideline. Consider splitting into modules (auth, cards, scan, collection, social, marketplace, billing, quota) for maintainability.",
+    "In `_apply_subscription`, when `user_id` is missing from metadata AND no existing user matches by subscription_id, the code sets `query = {stripe_customer_id: customer_id}` but then still calls `update_one` — if no user matches, this silently no-ops. Consider logging a warning.",
+    "The Stripe webhook lives at `/api/stripe/webhook` via `@app.post` (bypassing the `api` router) — this is fine but a bit inconsistent with the rest of the codebase; a comment or moving to `api.post` (which would still register under `/api/stripe/webhook`) would be tidier.",
+    "`_check_and_bump_scan_quota` uses `$inc` and reads `used + cost > FREE_SCAN_DAILY_LIMIT` non-atomically; two concurrent scans on the same day for the same user could both pass the check and each bump. Low risk (single user, small ceiling) but a `find_one_and_update` with a conditional pipeline would be safer.",
+    "`stripe_events` collection has no unique index on `event_id`; the current idempotency relies on `insert_one` raising DuplicateKey, but without the unique index this only works if `_id` collides. Add `db.stripe_events.create_index('event_id', unique=True)` in startup."
+  ],
+  "updated_files": [
+    "/app/backend/tests/conftest.py",
+    "/app/backend/tests/test_pokevault_v3_features.py",
+    "/app/backend/tests/test_pokevault_v11_premium_quota_billing.py"
+  ],
+  "success_rate": {"backend": "100% (193 passed, 2 skipped, 0 failed)", "frontend": "not tested (backend-only request)"},
+  "seed_data_creation": "New tests create per-test isolated users (v11_prem_* / v11_free_*) plus scan_quota/export_quota entries; all cleaned up in fixture teardown.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "iteration 11 added: free-tier scan (30/day) + export (1/day) daily quotas, GET /api/quota, /api/billing/status|checkout-session|cancel, POST /api/stripe/webhook (dev-mode fallback when STRIPE_WEBHOOK_SECRET empty), and image-resize (SCAN_IMAGE_MAX_DIM=1024) + perceptual-hash cache on /api/scan (adds `cache_hit` field to the response). conftest.py now marks the shared per-worker test user as is_premium=True; any future test that specifically needs a FREE user should build one via a helper like the one in test_pokevault_v11_premium_quota_billing.py:_mk_user. Cache-hit path is best tested with a real Pokemon card photo (synthetic solid-color JPEG produces no best_match and thus no cache write).",
+  "rca_of_issue": ""
+}

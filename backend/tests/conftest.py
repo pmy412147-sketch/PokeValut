@@ -68,9 +68,13 @@ def seed_test_user(mongo, test_ids):
         mongo.users.insert_one({
             "user_id": uid, "email": email, "name": test_ids["name"],
             "picture": None, "created_at": now, "last_login": now,
+            "is_premium": True,  # Bypass free-tier scan/export quotas for regression tests
         })
     except DuplicateKeyError:
         pass
+    # Clear any quota counters for this worker to guarantee a clean state
+    mongo.scan_quota.delete_many({"user_id": uid})
+    mongo.export_quota.delete_many({"user_id": uid})
     try:
         mongo.user_sessions.insert_one({
             "session_token": token, "user_id": uid,

@@ -414,6 +414,13 @@ export default function Profile() {
             testID="row-deals"
           />
           <Row
+            icon="diamond-outline"
+            title="Premium"
+            subtitle="Unlimited scans, exports & more"
+            onPress={() => router.push("/premium")}
+            testID="row-premium"
+          />
+          <Row
             icon="trophy-outline"
             title={t("row_achievements")}
             subtitle="Badges & progress"
