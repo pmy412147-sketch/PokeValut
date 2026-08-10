@@ -7,17 +7,14 @@ import {
   TouchableOpacity,
   Image,
   Platform,
-  Share,
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
-import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as Print from "expo-print";
-import * as Clipboard from "expo-clipboard";
 
 import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
@@ -26,6 +23,108 @@ import { useCurrency } from "@/src/context/CurrencyContext";
 import { useT } from "@/src/i18n";
 import { Lang } from "@/src/i18n/translations";
 import * as api from "@/src/api/client";
+
+// ---- PDF export helpers (price-free card lists) ---------------------------
+function escapeHtml(s: unknown): string {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+type ListItem = {
+  name: string;
+  set_name: string;
+  number: string;
+  variant: string;
+  condition?: string;
+  rarity?: string;
+  quantity?: number;
+};
+
+function buildListHtml(opts: {
+  title: string;
+  subtitle: string;
+  items: ListItem[];
+  showCondition: boolean;
+}): string {
+  const { title, subtitle, items, showCondition } = opts;
+  const bySet: Record<string, ListItem[]> = {};
+  items.forEach((it) => {
+    const s = it.set_name || "Other";
+    (bySet[s] = bySet[s] || []).push(it);
+  });
+  const sections = Object.keys(bySet)
+    .sort()
+    .map((setName) => {
+      const rows = bySet[setName]
+        .map(
+          (it) => `
+        <tr>
+          <td class="num">${escapeHtml(it.number ? "#" + it.number : "")}</td>
+          <td class="name">${escapeHtml(it.name)}</td>
+          <td>${escapeHtml(it.variant && it.variant !== "Normal" ? it.variant : "")}</td>
+          ${showCondition ? `<td>${escapeHtml(it.condition || "")}</td>` : ""}
+          <td class="qty">${it.quantity && it.quantity > 1 ? it.quantity + "\u00d7" : ""}</td>
+        </tr>`,
+        )
+        .join("");
+      return `
+      <h2>${escapeHtml(setName)} <span class="count">(${bySet[setName].length})</span></h2>
+      <table>
+        <thead><tr>
+          <th class="num">#</th><th>Card</th><th>Variant</th>
+          ${showCondition ? "<th>Cond.</th>" : ""}<th class="qty">Qty</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+    })
+    .join("");
+  return `<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; }
+      body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; padding: 32px; color: #111; }
+      h1 { margin: 0 0 4px; font-size: 24px; }
+      h1 .brand { color: #F59E0B; }
+      .sub { color: #666; font-size: 12px; margin-bottom: 24px; }
+      h2 { font-size: 14px; margin: 22px 0 6px; color: #1C1917; }
+      h2 .count { color: #999; font-weight: 400; font-size: 12px; }
+      table { width: 100%; border-collapse: collapse; font-size: 11px; }
+      th { background: #F59E0B; color: #1C1917; padding: 7px 6px; text-align: left; }
+      th.num, td.num { width: 46px; }
+      th.qty, td.qty { width: 44px; text-align: right; }
+      td { padding: 6px; border-bottom: 1px solid #eee; }
+      td.name { font-weight: 600; }
+      tr:nth-child(even) td { background: #FAFAF9; }
+      .footer { margin-top: 28px; padding-top: 12px; border-top: 2px solid #F59E0B; font-size: 11px; color: #666; }
+    </style>
+  </head>
+  <body>
+    <h1>Poke<span class="brand">Vault</span> \u00b7 ${escapeHtml(title)}</h1>
+    <div class="sub">${escapeHtml(subtitle)} \u00b7 ${new Date().toLocaleDateString()}</div>
+    ${sections}
+    <div class="footer">Generated with PokeVault \u2014 prices intentionally omitted.</div>
+  </body>
+</html>`;
+}
+
+async function printOrShare(html: string, name: string): Promise<void> {
+  if (Platform.OS === "web") {
+    await Print.printAsync({ html });
+    return;
+  }
+  const { uri } = await Print.printToFileAsync({ html });
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(uri, {
+      mimeType: "application/pdf",
+      dialogTitle: `Export ${name} (PDF)`,
+    });
+  } else {
+    Alert.alert("Exported", `PDF saved to ${uri}`);
+  }
+}
 
 export default function Profile() {
   const insets = useSafeAreaInsets();
@@ -36,9 +135,7 @@ export default function Profile() {
   const [wishlistCount, setWishlistCount] = useState(0);
   const [alertsCount, setAlertsCount] = useState(0);
   const [pushEnabled, setPushEnabled] = useState<boolean | null>(null);
-  const [exporting, setExporting] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
-  const [exportingText, setExportingText] = useState(false);
   const [exportingWishlist, setExportingWishlist] = useState(false);
 
   const load = useCallback(async () => {
@@ -84,92 +181,21 @@ export default function Profile() {
     }
   };
 
-  const exportCsv = async () => {
-    setExporting(true);
-    try {
-      const res = await api.exportCollection();
-      if (Platform.OS === "web") {
-        await Share.share({ message: res.csv, title: res.filename });
-      } else {
-        const uri = FileSystem.cacheDirectory + res.filename;
-        await FileSystem.writeAsStringAsync(uri, res.csv);
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(uri, { mimeType: "text/csv", dialogTitle: "Export collection" });
-        } else {
-          Alert.alert("Exported", `Saved to ${uri}`);
-        }
-      }
-    } catch (e: any) {
-      Alert.alert("Export failed", e?.message || "Unknown error");
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const exportPdf = async () => {
+  const exportCollectionPdf = async () => {
     setExportingPdf(true);
     try {
-      const res = await api.exportCollection();
-      // Build a simple, well-designed HTML table for expo-print
-      const rows = res.csv.split("\n");
-      const headerCells = rows[0]?.split(",") || [];
-      const bodyRows = rows.slice(1).filter((l) => l.trim());
-      const totalValue = bodyRows.reduce((acc, r) => {
-        const parts = r.split(",");
-        return acc + (parseFloat(parts[parts.length - 1]) || 0);
-      }, 0);
-      const html = `
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <style>
-      * { box-sizing: border-box; }
-      body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; padding: 32px; color: #111; }
-      h1 { margin: 0 0 4px; font-size: 24px; }
-      .sub { color: #666; font-size: 12px; margin-bottom: 24px; }
-      table { width: 100%; border-collapse: collapse; font-size: 11px; }
-      th { background: #F59E0B; color: #1C1917; padding: 8px 6px; text-align: left; }
-      td { padding: 6px; border-bottom: 1px solid #eee; }
-      tr:nth-child(even) td { background: #FAFAF9; }
-      .footer { margin-top: 24px; padding-top: 12px; border-top: 2px solid #F59E0B; font-weight: 700; font-size: 14px; }
-      .brand { color: #F59E0B; }
-    </style>
-  </head>
-  <body>
-    <h1>PokéVault <span class="brand">·</span> Collection Report</h1>
-    <div class="sub">${bodyRows.length} cards · Exported ${new Date().toLocaleDateString()}</div>
-    <table>
-      <thead>
-        <tr>${headerCells.map((h) => `<th>${h}</th>`).join("")}</tr>
-      </thead>
-      <tbody>
-        ${bodyRows
-          .map(
-            (r) => `<tr>${r
-              .split(",")
-              .map((c) => `<td>${c}</td>`)
-              .join("")}</tr>`,
-          )
-          .join("")}
-      </tbody>
-    </table>
-    <div class="footer">Total portfolio value: <span class="brand">${totalValue.toFixed(2)}</span></div>
-  </body>
-</html>`;
-      const { uri } = await Print.printToFileAsync({ html });
-      if (Platform.OS === "web") {
-        // On web, printToFileAsync may not work — fallback to Print.printAsync
-        try {
-          await Print.printAsync({ html });
-        } catch {}
-      } else if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, {
-          mimeType: "application/pdf",
-          dialogTitle: "Export collection (PDF)",
-        });
-      } else {
-        Alert.alert("Exported", `PDF saved to ${uri}`);
+      const res = await api.exportCollectionList();
+      if (!res.count) {
+        Alert.alert("Collection empty", "Add some cards to your collection first.");
+        return;
       }
+      const html = buildListHtml({
+        title: "Collection",
+        subtitle: `${res.total_qty} card${res.total_qty === 1 ? "" : "s"}`,
+        items: res.items,
+        showCondition: true,
+      });
+      await printOrShare(html, "collection");
     } catch (e: any) {
       Alert.alert("PDF export failed", e?.message || "Unknown error");
     } finally {
@@ -177,78 +203,23 @@ export default function Profile() {
     }
   };
 
-  const copyTextList = async () => {
-    setExportingText(true);
-    try {
-      const res = await api.exportCollectionText();
-      await Clipboard.setStringAsync(res.text);
-      Alert.alert(
-        "Copied to clipboard 📋",
-        `${res.count} cards.\n\nOpen your email / WhatsApp and paste (Ctrl+V or long-press → Paste).`,
-        [
-          { text: "OK" },
-          Platform.OS !== "web"
-            ? {
-                text: "Share…",
-                onPress: async () => {
-                  try {
-                    const uri = FileSystem.cacheDirectory + res.filename;
-                    await FileSystem.writeAsStringAsync(uri, res.text);
-                    if (await Sharing.isAvailableAsync()) {
-                      await Sharing.shareAsync(uri, {
-                        mimeType: "text/plain",
-                        dialogTitle: "Share collection list",
-                      });
-                    }
-                  } catch {}
-                },
-              }
-            : { text: "Share", onPress: () => Share.share({ message: res.text }) },
-        ],
-      );
-    } catch (e: any) {
-      Alert.alert("Copy failed", e?.message || "Unknown error");
-    } finally {
-      setExportingText(false);
-    }
-  };
-
-  const exportWishlistList = async () => {
+  const exportWishlistPdf = async () => {
     setExportingWishlist(true);
     try {
-      const res = await api.exportWishlist("text");
+      const res = await api.exportWishlistList();
       if (!res.count) {
         Alert.alert("Wishlist empty", "Add some cards to your wishlist first.");
         return;
       }
-      const text = res.text || "";
-      await Clipboard.setStringAsync(text);
-      Alert.alert(
-        "Wishlist copied 📋",
-        `${res.count} cards.\n\nList is on your clipboard — paste it into an email / chat.`,
-        [
-          { text: "OK" },
-          Platform.OS !== "web"
-            ? {
-                text: "Share…",
-                onPress: async () => {
-                  try {
-                    const uri = FileSystem.cacheDirectory + res.filename;
-                    await FileSystem.writeAsStringAsync(uri, text);
-                    if (await Sharing.isAvailableAsync()) {
-                      await Sharing.shareAsync(uri, {
-                        mimeType: "text/plain",
-                        dialogTitle: "Share wishlist",
-                      });
-                    }
-                  } catch {}
-                },
-              }
-            : { text: "Share", onPress: () => Share.share({ message: text }) },
-        ],
-      );
+      const html = buildListHtml({
+        title: "Wishlist",
+        subtitle: `${res.count} card${res.count === 1 ? "" : "s"} I'm looking for`,
+        items: res.items,
+        showCondition: false,
+      });
+      await printOrShare(html, "wishlist");
     } catch (e: any) {
-      Alert.alert("Export failed", e?.message || "Unknown error");
+      Alert.alert("PDF export failed", e?.message || "Unknown error");
     } finally {
       setExportingWishlist(false);
     }
@@ -449,31 +420,17 @@ export default function Profile() {
             testID="row-bulk-scan"
           />
           <Row
-            icon="download-outline"
-            title={t("row_export")}
-            subtitle={exporting ? "Preparing…" : "Share your card list"}
-            onPress={exportCsv}
-            testID="row-export"
-          />
-          <Row
             icon="document-text-outline"
             title={t("row_export_pdf")}
-            subtitle={exportingPdf ? "Preparing…" : "Beautiful printable report"}
-            onPress={exportPdf}
+            subtitle={exportingPdf ? "Preparing…" : "PDF card list — no prices"}
+            onPress={exportCollectionPdf}
             testID="row-export-pdf"
           />
           <Row
-            icon="clipboard-outline"
-            title="Copy list to clipboard"
-            subtitle={exportingText ? "Preparing…" : "Plain-text — paste to email or WhatsApp"}
-            onPress={copyTextList}
-            testID="row-copy-text"
-          />
-          <Row
             icon="heart-outline"
-            title="Share wishlist"
-            subtitle={exportingWishlist ? "Preparing…" : "Send what you're looking for"}
-            onPress={exportWishlistList}
+            title="Export wishlist (PDF)"
+            subtitle={exportingWishlist ? "Preparing…" : "PDF list of cards you want"}
+            onPress={exportWishlistPdf}
             testID="row-wishlist-export"
           />
         </View>

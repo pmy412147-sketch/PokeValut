@@ -100,6 +100,25 @@ export const exportCollection = () =>
   req<{ filename: string; csv: string; count: number }>("/api/collection/export");
 export const exportCollectionText = () =>
   req<{ filename: string; text: string; count: number }>("/api/collection/export/text");
+export const exportCollectionList = () =>
+  req<{
+    items: {
+      name: string;
+      set_name: string;
+      number: string;
+      variant: string;
+      condition: string;
+      quantity: number;
+      rarity: string;
+    }[];
+    count: number;
+    total_qty: number;
+  }>("/api/collection/export/list");
+export const exportWishlistList = () =>
+  req<{
+    items: { name: string; set_name: string; number: string; variant: string; rarity: string }[];
+    count: number;
+  }>("/api/wishlist/export/list");
 export const exportWishlist = (fmt: "text" | "csv" = "text") =>
   req<{ filename: string; text?: string; csv?: string; count: number }>(
     `/api/wishlist/export?fmt=${fmt}`,

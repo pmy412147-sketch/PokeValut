@@ -1966,6 +1966,48 @@ async def export_collection_csv(user: dict = Depends(get_current_user)):
     return {"filename": "pokevault_collection.csv", "csv": csv, "count": len(items)}
 
 
+@api.get("/collection/export/list")
+async def export_collection_list(user: dict = Depends(get_current_user)):
+    """Price-FREE structured list of owned cards for a clean PDF export.
+    Only shows what the collector has on paper — no market/purchase prices.
+    Not gated by the export quota (it carries no priced data)."""
+    items = await db.collection.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(2000)
+    items = await _enrich_items(items)
+    out = []
+    for it in items:
+        out.append({
+            "name": it.get("name") or "",
+            "set_name": it.get("set_name") or "",
+            "number": it.get("number") or "",
+            "variant": it.get("variant_label", it.get("variant", "Normal")),
+            "condition": it.get("condition") or "NM",
+            "quantity": it.get("quantity", 1),
+            "rarity": it.get("rarity") or "",
+        })
+    out.sort(key=lambda r: (r["set_name"], str(r["number"]).zfill(4)))
+    total_qty = sum(int(r["quantity"] or 1) for r in out)
+    return {"items": out, "count": len(out), "total_qty": total_qty}
+
+
+@api.get("/wishlist/export/list")
+async def export_wishlist_list(user: dict = Depends(get_current_user)):
+    """Price-FREE structured wishlist for a clean PDF export.
+    Not gated by the export quota (it carries no priced data)."""
+    items = await db.wishlist.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(1000)
+    items = await _enrich_items(items)
+    out = []
+    for it in items:
+        out.append({
+            "name": it.get("name") or "",
+            "set_name": it.get("set_name") or "",
+            "number": it.get("number") or "",
+            "variant": it.get("variant_label", it.get("variant", "Normal")),
+            "rarity": it.get("rarity") or "",
+        })
+    out.sort(key=lambda r: (r["set_name"], str(r["number"]).zfill(4)))
+    return {"items": out, "count": len(out)}
+
+
 @api.get("/collection/export/text")
 async def export_collection_text(user: dict = Depends(get_current_user)):
     """Human-friendly plain text list, ready to paste into email or WhatsApp."""
