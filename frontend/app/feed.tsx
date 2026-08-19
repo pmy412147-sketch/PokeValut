@@ -23,6 +23,7 @@ export default function Feed() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { format } = useCurrency();
+  const { t } = useT();
   const [items, setItems] = useState<any[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 

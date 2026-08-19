@@ -312,10 +312,18 @@ async def auth_logout(user: dict = Depends(get_current_user), authorization: str
 def _card_price_from_tcgdex(card: dict) -> Optional[float]:
     """Extract best available EUR/USD price from card pricing block."""
     pricing = card.get("pricing") or {}
-    # cardmarket → EUR trend price
+    # cardmarket → EUR. Prefer 'trend' (current market price collectors use),
+    # then recent 7-day avg, then all-time avg, then 30-day avg.
     cm = pricing.get("cardmarket") or {}
     if isinstance(cm, dict):
-        val = cm.get("avg") or cm.get("trendPrice") or cm.get("avg30") or cm.get("avg7")
+        val = (
+            cm.get("trend")
+            or cm.get("trendPrice")
+            or cm.get("avg7")
+            or cm.get("avg")
+            or cm.get("avg30")
+            or cm.get("avg1")
+        )
         if isinstance(val, (int, float)) and val > 0:
             return float(val)
     # tcgplayer → USD, take holofoil/normal/reverseHolofoil market price
@@ -502,6 +510,37 @@ async def _record_price(card_id: str, price: float, dedupe_day: bool = True) -> 
     await db.price_history.insert_one({"card_id": card_id, "price": price, "ts": now})
 
 
+async def _backfill_price_history(card_id: str, card: dict) -> None:
+    """Seed approximate historical points from Cardmarket rolling averages so the
+    price chart shows how the price moved over the past ~30 days, even before we've
+    recorded real daily snapshots. Idempotent per day (won't overwrite real data)."""
+    cm = ((card.get("pricing") or {}).get("cardmarket")) or {}
+    if not isinstance(cm, dict):
+        return
+    now = datetime.now(timezone.utc)
+    # (days_ago, cardmarket field) — oldest to newest so the curve trends toward 'now'
+    plan = [
+        (30, cm.get("avg30")),
+        (21, cm.get("avg30")),
+        (14, cm.get("avg30")),
+        (7, cm.get("avg7")),
+        (3, cm.get("avg7")),
+        (1, cm.get("avg7")),
+    ]
+    for days_ago, val in plan:
+        if not isinstance(val, (int, float)) or val <= 0:
+            continue
+        day_start = (now - timedelta(days=days_ago)).replace(hour=0, minute=0, second=0, microsecond=0)
+        day_end = day_start + timedelta(days=1)
+        exists = await db.price_history.find_one(
+            {"card_id": card_id, "ts": {"$gte": day_start, "$lt": day_end}}, {"_id": 1}
+        )
+        if not exists:
+            await db.price_history.insert_one(
+                {"card_id": card_id, "price": round(float(val), 2), "ts": day_start + timedelta(hours=12), "synthetic": True}
+            )
+
+
 @api.get("/sets")
 async def list_sets():
     r = await tcgdex_client.get("/sets")
@@ -561,6 +600,8 @@ async def get_card(card_id: str):
     # snapshot current price so history has data even before daily cron runs
     if slim.get("price"):
         await _record_price(card_id, slim["price"], dedupe_day=True)
+    # backfill approximate past ~30d from Cardmarket rolling averages (idempotent)
+    await _backfill_price_history(card_id, card)
     # attach history
     history = await db.price_history.find({"card_id": card_id}, {"_id": 0}).sort("ts", 1).to_list(200)
     slim["history"] = history
@@ -913,6 +954,8 @@ async def add_to_collection(body: AddCollectionBody, user: dict = Depends(get_cu
     price = _card_price_from_tcgdex(card)
     if price:
         await _record_price(body.card_id, price, dedupe_day=True)
+    # backfill ~30d of approximate history so the portfolio chart shows movement
+    await _backfill_price_history(body.card_id, card)
     return {"status": "ok", "entry_id": entry_id, "entry": doc}
 
 

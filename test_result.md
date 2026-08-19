@@ -148,17 +148,43 @@ backend:
           comment: "_tcgdex_get_with_retry with exp backoff on 429/5xx/connect errors, used by _fetch_card."
 
 frontend:
+  - task: "Feed screen /feed (bug fix: 't is not defined' crash)"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/feed.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: Feed renders without crash. NO 't is not defined' error in console (primary bug FIXED). Header shows 'Feed' title. Existing post 'Hello from test, my first pull!' by Tester A is visible. Feed loads posts correctly. Screenshots confirm functionality."
+  - task: "New post with intent chips + card attachment /post/new"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/post/new.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: Complete new post flow working end-to-end. (1) Text input field present. (2) 4 intent chips visible (Looking for, For sale, For trade, Show off). (3) Tapped 'Looking for' chip - text field filled with 'Looking for this card — anyone selling?'. (4) Tapped 'Card' button - card picker opened with search box. (5) Typed 'Charizard' - API returned 40 suggestions, 5+ visible in UI with card images. (6) Selected first Charizard (McDonald's Collection 2024) - card attached successfully. (7) Submitted post - post created and appears in feed with card image, set name, price, and intent text. All UI elements functional. Minor: router.back() dev warning (expected in test scenario)."
+  - task: "Bulk scan screen /bulk-scan"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/bulk-scan.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "TESTED: Bulk scan screen renders without crash. 'Bulk Scan' heading visible. 'Pick photos' button present with testID bulk-pick. No error overlay detected. Screen loads cleanly. Note: Actual image picking not tested (OS file dialog cannot be automated)."
   - task: "Achievements screen /achievements"
     implemented: true
     working: "NA"
     file: "/app/frontend/app/achievements.tsx"
-    stuck_count: 0
-    priority: "high"
-    needs_retesting: true
-  - task: "Bulk scan screen /bulk-scan"
-    implemented: true
-    working: "NA"
-    file: "/app/frontend/app/bulk-scan.tsx"
     stuck_count: 0
     priority: "high"
     needs_retesting: true
@@ -171,6 +197,8 @@ frontend:
     needs_retesting: true
   - task: "Profile useT hook wiring fix"
     implemented: true
+    - agent: "main"
+      message: "BUGFIXES + FEATURE (verified by frontend testing agent). (1) FEED CRASH FIXED: feed.tsx used t(...) but never called useT() -> 'ReferenceError: t is not defined' white-screened the Feed. Added const { t } = useT(). Verified: /feed renders posts, no error. (2) PRICING: primary price now Cardmarket 'trend' (fallback avg7->avg->avg30). (3) PRICE CHART 'backwards': new _backfill_price_history seeds ~30d of approximate points from Cardmarket avg30/avg7 (idempotent per day, marked synthetic) on card view + add-to-collection, so the chart shows movement over the past month immediately. Verified base1-4 history now 8 points ~399->433 EUR. (4) POST COMPOSER FEATURE: post/new.tsx already supported image + card attach (was unreachable due to feed crash). Enhanced: fixed deprecated ImagePicker.MediaTypeOptions.Images -> ['images']; added intent quick-chips (Looking for / For sale / For trade / Show off) that prefill text. Frontend agent verified full flow: intent chip fills text, card search+attach works, post submits and appears in feed with card. (5) BULK SCAN: backend /api/scan/bulk returns 200 correct; /bulk-scan screen renders. PDF EXPORT: /api/collection/export/list & /api/wishlist/export/list return REAL cards (no prices) - verified; collection/wishlist screens render real cards. NOTE: test session token for auth injection documented in /app/memory/test_credentials.md."
     working: "NA"
     file: "/app/frontend/app/(tabs)/profile.tsx"
     stuck_count: 0
@@ -478,3 +506,5 @@ agent_communication:
       message: "CONTINUATION FIX (env restore): backend/.env and frontend/.env were MISSING (lost on container re-image) and backend deps (apscheduler, imagehash) were not installed. This caused the backend to be down and frontend BACKEND_URL=undefined, so ALL API calls failed -> reported as 'app crashes when reading a message'. Restored both .env files (MONGO_URL, DB_NAME, EMERGENT_LLM_KEY, EXPO_PUBLIC_BACKEND_URL etc), installed deps, restarted services. Verified messaging flow (send -> read thread -> list threads -> unread), billing/status and quota via direct DB session tokens. All working. Premium checkout still needs real STRIPE_API_KEY + STRIPE_PREMIUM_PRICE_ID to function (currently placeholder)."
     - agent: "main"
       message: "Iteration 9: 8 new features. Backend: sealed catalog+collection, set shopping-list, card-of-the-day, leaderboards/weekly, grading/population, listings/{id}/safety. Test with existing session token. Please regress achievements + bulk scan from iteration 8. Notable: /api/leaderboards/weekly is UNAUTH; others need bearer."
+    - agent: "testing"
+      message: "USER REQUEST TESTING COMPLETE (Feed bug fix + New post + Bulk scan). TESTED: (1) FEED BUG FIX ✅ - Feed renders without crash, NO 't is not defined' error (primary bug FIXED), header shows 'Feed', existing post visible. (2) NEW POST FEATURE ✅ - Complete flow working: intent chip fills text 'Looking for this card — anyone selling?', card picker opens, search returns Charizard suggestions, card selected and attached (McDonald's Collection 2024), post submitted successfully, new post appears in feed with card image and text. (3) BULK SCAN SCREEN ✅ - Renders without crash, 'Bulk Scan' heading visible, 'Pick photos' button present. ALL THREE FEATURES FULLY WORKING. Minor: router.back() dev warning (expected when navigating directly to /post/new without previous page). Screenshots confirm all functionality."

@@ -31,6 +31,17 @@ export default function NewPost() {
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [showCardPicker, setShowCardPicker] = useState(false);
 
+  const INTENTS = [
+    { key: "want", emoji: "🔎", label: "Looking for", text: "Looking for this card — anyone selling?" },
+    { key: "sell", emoji: "💰", label: "For sale", text: "For sale — DM me if interested!" },
+    { key: "trade", emoji: "🔁", label: "For trade", text: "Up for trade — what do you have?" },
+    { key: "show", emoji: "✨", label: "Show off", text: "Look what I just pulled! ✨" },
+  ];
+
+  const applyIntent = (t: string) => {
+    setText((prev) => (prev.trim() ? prev : t));
+  };
+
   useEffect(() => {
     if (card_id) {
       api.getCard(String(card_id)).then(setAttachedCard).catch(() => {});
@@ -52,7 +63,7 @@ export default function NewPost() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"] as any,
       base64: true,
       quality: 0.6,
     });
@@ -125,6 +136,23 @@ export default function NewPost() {
             maxLength={1000}
             autoFocus
           />
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: spacing.sm }}
+          >
+            {INTENTS.map((it) => (
+              <TouchableOpacity
+                key={it.key}
+                onPress={() => applyIntent(it.text)}
+                style={styles.intentChip}
+                testID={`intent-${it.key}`}
+              >
+                <Text style={styles.intentText}>{it.emoji} {it.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
 
           {imageB64 ? (
             <View style={styles.attach}>
@@ -309,4 +337,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   toolText: { color: colors.brand, fontWeight: "700", fontSize: 13 },
+  intentChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  intentText: { color: colors.onSurface, fontSize: 13, fontWeight: "600" },
 });
