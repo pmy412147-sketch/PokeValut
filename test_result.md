@@ -181,6 +181,12 @@ frontend:
         - working: true
           agent: "testing"
           comment: "TESTED: Bulk scan screen renders without crash. 'Bulk Scan' heading visible. 'Pick photos' button present with testID bulk-pick. No error overlay detected. Screen loads cleanly. Note: Actual image picking not tested (OS file dialog cannot be automated)."
+        - working: true
+          agent: "testing"
+          comment: "COMPREHENSIVE BULK SCAN FLOW TEST (User report: 'nothing happens after picking photos'). TESTED FULL FLOW: (1) Navigation from Profile via row-bulk-scan ✓ - navigates to /bulk-scan screen correctly. (2) Pick photos button ✓ - file chooser opens, selected 2 test images. (3) THUMBNAILS APPEAR ✓ - 2 image thumbnails rendered in grid after selection (KEY TEST - user reported 'nothing happens' but feature IS WORKING). (4) Scan button ✓ - 'Scan 2 cards' button appeared, clicked successfully. (5) Scan execution ✓ - backend /api/scan/bulk called, completed in ~30s. (6) Results display ✓ - both cards show 'No match' (expected for test images), 'Add 0 to collection' button appeared. ALL STEPS WORKING CORRECTLY. User's reported issue NOT REPRODUCIBLE - bulk scan flow is fully functional. Screenshots confirm thumbnails render, scan runs, results display."
+        - working: true
+          agent: "user"
+          comment: "User reports: 'bulk scan in profile (upload up to 12 cards) does nothing / nothing happens' - requesting retest of full flow including file picker and thumbnail display."
   - task: "Achievements screen /achievements"
     implemented: true
     working: "NA"
@@ -191,6 +197,8 @@ frontend:
   - task: "PDF export from Profile"
     implemented: true
     working: "NA"
+    - agent: "main"
+      message: "BULK SCAN FIX (user: 'nahrat 12 kariet nejde, nic sa nedeje'). Root cause: bulk-scan.tsx used base64:false and relied on FileSystem.readAsStringAsync to read picked images; on WEB that fails for blob URIs -> every asset returned null -> picked stayed empty -> silent 'nothing happens' (no thumbnails, no error). Fix: launchImageLibraryAsync now base64:true (base64 comes directly, works on web + native; FS fallback kept for native). Added try/catch with visible Alert, a 'reading' state + spinner on the Pick button, and an empty-guard Alert so it can never silently do nothing. Frontend testing agent verified full flow on web: Profile row -> /bulk-scan -> Pick photos (file chooser) -> 2 thumbnails appear (the previously-broken step) -> Scan runs (/api/scan/bulk) -> results render ('No match' for test images, expected). No crashes."
     file: "/app/frontend/app/(tabs)/profile.tsx"
     stuck_count: 0
     priority: "medium"
@@ -498,6 +506,8 @@ test_plan:
   test_priority: "high_first"
 
 agent_communication:
+    - agent: "testing"
+      message: "USER REPORT TESTING: Bulk scan 'nothing happens' issue. RESULT: ISSUE NOT REPRODUCIBLE - feature is FULLY WORKING. Tested complete flow: (1) Profile → bulk-scan navigation ✓, (2) Pick photos file chooser ✓, (3) Thumbnails render after selection ✓ (the reported 'nothing happens' step), (4) Scan button appears and executes ✓, (5) Results display ✓. All 5 steps passed. Screenshots confirm thumbnails appear in grid, scan completes, results show. The user's reported issue may have been browser-specific, permissions-related, or already fixed. Current implementation is working correctly on web."
     - agent: "main"
       message: "ABUSE PROTECTION + RELIABILITY (user request 'sme chraneni?'): Added 3 layers. (1) CARD CACHE: _fetch_card now reads/writes db.card_cache with CARD_CACHE_TTL_HOURS=12 freshness + 7d TTL cleanup index, plus STALE fallback when TCGdex is unreachable. Verified 2nd fetch ~50x faster (0.19s->0.004s). This removes the per-card TCGdex fan-out that risked rate-limits. (2) RATE LIMITER: per-IP sliding-window middleware (in-memory, single worker). General=300/min, Heavy=100/min for fan-out/AI paths (/api/scan,/cards/search,/home,/collection,/feed,/listings,/leaderboards,/grading,/sets,/sealed,/card-of-the-day). Stripe webhook exempt. Verified 100 pass / 30 blocked with 429 on heavy path. NOTE FOR TESTER: sending >300 general or >100 heavy req/min from one IP returns 429 by design. (3) ANTI-SPAM on content: messages 20/min, posts 10/5min, comments 30/5min per user; also added empty-text guards. Verified messages: 20 ok / 5 -> 429. All changes lint-clean. Please regress: auth/me, collection CRUD, messaging send+read, new price-free exports (/api/collection/export/list, /api/wishlist/export/list must have NO price fields), and confirm normal single-user flows are NOT falsely rate-limited."
     - agent: "main"

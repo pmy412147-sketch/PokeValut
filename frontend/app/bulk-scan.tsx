@@ -34,41 +34,52 @@ export default function BulkScanScreen() {
   const { format } = useCurrency();
   const [picked, setPicked] = useState<{ uri: string; b64: string }[]>([]);
   const [scanning, setScanning] = useState(false);
+  const [reading, setReading] = useState(false);
   const [results, setResults] = useState<Result[]>([]);
   const [addingAll, setAddingAll] = useState(false);
 
   const pickImages = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission needed", "Please allow photo access to pick multiple cards.");
-      return;
-    }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"] as any,
-      allowsMultipleSelection: true,
-      selectionLimit: 12,
-      quality: 0.7,
-      base64: false,
-    });
-    if (res.canceled) return;
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("Permission needed", "Please allow photo access to pick multiple cards.");
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"] as any,
+        allowsMultipleSelection: true,
+        selectionLimit: 12,
+        quality: 0.7,
+        base64: true, // get base64 directly (works on web + native; FS fallback below)
+      });
+      if (res.canceled) return;
 
-    // Read as base64 (some platforms don't return `.base64` reliably with multi-select)
-    const items = await Promise.all(
-      (res.assets || []).map(async (a) => {
-        if (a.base64) return { uri: a.uri, b64: a.base64 };
-        try {
-          const b64 = await FileSystem.readAsStringAsync(a.uri, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
-          return { uri: a.uri, b64 };
-        } catch {
-          return null;
-        }
-      }),
-    );
-    const clean = items.filter(Boolean) as { uri: string; b64: string }[];
-    setPicked(clean);
-    setResults([]);
+      setReading(true);
+      const items = await Promise.all(
+        (res.assets || []).map(async (a) => {
+          if (a.base64) return { uri: a.uri, b64: a.base64 };
+          try {
+            const b64 = await FileSystem.readAsStringAsync(a.uri, {
+              encoding: FileSystem.EncodingType.Base64,
+            });
+            return { uri: a.uri, b64 };
+          } catch {
+            return null;
+          }
+        }),
+      );
+      const clean = items.filter(Boolean) as { uri: string; b64: string }[];
+      if (clean.length === 0) {
+        Alert.alert("Couldn't read images", "Please try again or pick different photos.");
+        return;
+      }
+      setPicked(clean);
+      setResults([]);
+    } catch (e: any) {
+      Alert.alert("Photo picker error", e?.message || "Could not open the photo library.");
+    } finally {
+      setReading(false);
+    }
   };
 
   const runBulkScan = async () => {
@@ -152,9 +163,14 @@ export default function BulkScanScreen() {
             style={styles.pickBtn}
             testID="bulk-pick"
             activeOpacity={0.85}
+            disabled={reading}
           >
-            <Ionicons name="images-outline" size={26} color={colors.onBrandPrimary} />
-            <Text style={styles.pickBtnText}>Pick photos</Text>
+            {reading ? (
+              <ActivityIndicator color={colors.onBrandPrimary} />
+            ) : (
+              <Ionicons name="images-outline" size={26} color={colors.onBrandPrimary} />
+            )}
+            <Text style={styles.pickBtnText}>{reading ? "Loading photos…" : "Pick photos"}</Text>
           </TouchableOpacity>
         ) : (
           <>
