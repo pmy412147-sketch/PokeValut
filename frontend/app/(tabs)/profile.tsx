@@ -112,7 +112,10 @@ function buildListHtml(opts: {
 
 async function printOrShare(html: string, name: string): Promise<void> {
   if (Platform.OS === "web") {
-    await Print.printAsync({ html });
+    // IMPORTANT: Print.printAsync on web can end up printing the whole app page
+    // (the Profile screen) instead of our generated HTML. Render the card list
+    // into a dedicated hidden iframe and print ONLY that iframe.
+    await printHtmlViaIframe(html);
     return;
   }
   const { uri } = await Print.printToFileAsync({ html });
@@ -124,6 +127,51 @@ async function printOrShare(html: string, name: string): Promise<void> {
   } else {
     Alert.alert("Exported", `PDF saved to ${uri}`);
   }
+}
+
+function printHtmlViaIframe(html: string): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const doc: any = (globalThis as any).document;
+      const win: any = (globalThis as any).window;
+      if (!doc || !win) {
+        resolve();
+        return;
+      }
+      const iframe = doc.createElement("iframe");
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      doc.body.appendChild(iframe);
+
+      const cleanup = () => {
+        try {
+          doc.body.removeChild(iframe);
+        } catch {}
+        resolve();
+      };
+
+      const idoc = iframe.contentWindow?.document || iframe.contentDocument;
+      idoc.open();
+      idoc.write(html);
+      idoc.close();
+
+      // give the iframe a moment to lay out images/fonts, then print only it
+      setTimeout(() => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {}
+        setTimeout(cleanup, 1500);
+      }, 400);
+    } catch {
+      resolve();
+    }
+  });
 }
 
 export default function Profile() {

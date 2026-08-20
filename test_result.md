@@ -196,13 +196,20 @@ frontend:
     needs_retesting: true
   - task: "PDF export from Profile"
     implemented: true
-    working: "NA"
+    working: true
     - agent: "main"
-      message: "BULK SCAN FIX (user: 'nahrat 12 kariet nejde, nic sa nedeje'). Root cause: bulk-scan.tsx used base64:false and relied on FileSystem.readAsStringAsync to read picked images; on WEB that fails for blob URIs -> every asset returned null -> picked stayed empty -> silent 'nothing happens' (no thumbnails, no error). Fix: launchImageLibraryAsync now base64:true (base64 comes directly, works on web + native; FS fallback kept for native). Added try/catch with visible Alert, a 'reading' state + spinner on the Pick button, and an empty-guard Alert so it can never silently do nothing. Frontend testing agent verified full flow on web: Profile row -> /bulk-scan -> Pick photos (file chooser) -> 2 thumbnails appear (the previously-broken step) -> Scan runs (/api/scan/bulk) -> results render ('No match' for test images, expected). No crashes."
+      message: "PDF EXPORT FIX (user screenshot: export printed the whole Profile app screen, not the card list). Root cause: on WEB (mobile browser / preview link) printOrShare called Print.printAsync({html}) which ended up invoking the browser print on the whole SPA page. Fix: added printHtmlViaIframe() — on web it renders the generated card-list HTML into a hidden <iframe> and calls iframe.contentWindow.print() so ONLY the list prints; native path (printToFileAsync + shareAsync) unchanged. Frontend testing agent verified: collection export iframe text = 'PokeVault · Collection / #4 Charizard NM' (real card, no prices), wishlist = 'PokeVault · Wishlist / #2 Blastoise'; NONE of the Profile-screen items (Premium/Leaderboards/logout) present; no error alerts. Bug fixed."
     file: "/app/frontend/app/(tabs)/profile.tsx"
     stuck_count: 0
     priority: "medium"
-    needs_retesting: true
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "EXPORT REWORK: Collection export is now PDF-only WITHOUT prices; CSV + clipboard-text exports removed from Profile. Added price-free wishlist PDF export. New backend endpoints GET /api/collection/export/list and GET /api/wishlist/export/list return items with NO price fields. Frontend profile.tsx now has 2 export rows: 'Export collection (PDF)' and 'Export wishlist (PDF)', both building grouped-by-set HTML via expo-print. On WEB, printOrShare() calls printHtmlViaIframe() which creates a hidden iframe, writes the card list HTML into it, and calls iframe.contentWindow.print() to print ONLY the iframe (not the whole Profile screen). The iframe stays in DOM for ~1.9s then is cleaned up."
+        - working: true
+          agent: "testing"
+          comment: "TESTED: PDF export bug fix VERIFIED. BUG: Previously, tapping 'Export collection (PDF)' printed the whole Profile screen instead of the card list. FIX: Now renders card-list HTML into a hidden iframe and prints only that iframe. TEST RESULTS: (1) COLLECTION EXPORT ✅ - Clicked 'Export collection (PDF)' button (testID row-export-pdf), iframe appeared in DOM within 150ms, captured iframe content: 'PokeVault · Collection\n1 card\nBase Set (1)\n#4 Charizard NM\nGenerated with PokeVault — prices intentionally omitted.' VERIFIED: Contains 'Charizard' ✅, 'Base Set' ✅, 'PokeVault · Collection' ✅. Does NOT contain Profile elements: 'Premium' ✅, 'Leaderboards' ✅, 'Log out' ✅. All 6 checks passed. (2) WISHLIST EXPORT ✅ - Clicked 'Export wishlist (PDF)' button (testID row-wishlist-export), iframe appeared, captured content: 'PokeVault · Wishlist\n1 card I'm looking for\nBase Set (1)\n#2 Blastoise\nGenerated with PokeVault — prices intentionally omitted.' VERIFIED: Contains 'Blastoise' ✅, 'Base Set' ✅, 'PokeVault · Wishlist' ✅, no Profile elements ✅. All 4 checks passed. (3) NO ERROR ALERTS ✅ - No 'PDF export failed' alerts appeared. BUG FIX CONFIRMED: The iframe contains the CARD LIST, NOT the Profile screen. The printHtmlViaIframe() function correctly isolates the card list for printing."
   - task: "Profile useT hook wiring fix"
     implemented: true
     - agent: "main"
@@ -506,6 +513,8 @@ test_plan:
   test_priority: "high_first"
 
 agent_communication:
+    - agent: "testing"
+      message: "PDF EXPORT BUG FIX VERIFIED ✅. Tested the fix for the bug where 'Export collection (PDF)' printed the whole Profile screen instead of the card list. The fix renders card-list HTML into a hidden iframe and prints only that iframe. COLLECTION EXPORT: Iframe contains 'Charizard', 'Base Set', 'PokeVault · Collection' heading, NO Profile elements ('Premium', 'Leaderboards', 'Log out'). All 6 checks passed. WISHLIST EXPORT: Iframe contains 'Blastoise', 'Base Set', 'PokeVault · Wishlist' heading, NO Profile elements. All 4 checks passed. No error alerts. The printHtmlViaIframe() function correctly creates a hidden iframe, writes the card list HTML, and prints only the iframe content. BUG IS FIXED."
     - agent: "testing"
       message: "USER REPORT TESTING: Bulk scan 'nothing happens' issue. RESULT: ISSUE NOT REPRODUCIBLE - feature is FULLY WORKING. Tested complete flow: (1) Profile → bulk-scan navigation ✓, (2) Pick photos file chooser ✓, (3) Thumbnails render after selection ✓ (the reported 'nothing happens' step), (4) Scan button appears and executes ✓, (5) Results display ✓. All 5 steps passed. Screenshots confirm thumbnails appear in grid, scan completes, results show. The user's reported issue may have been browser-specific, permissions-related, or already fixed. Current implementation is working correctly on web."
     - agent: "main"
