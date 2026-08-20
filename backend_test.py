@@ -9,7 +9,7 @@ from datetime import datetime, timezone, timedelta
 from motor.motor_asyncio import AsyncIOMotorClient
 
 # Configuration
-BACKEND_URL = "https://1893a346-fc71-4fdf-9959-1b56fce783d4.preview.emergentagent.com"
+BACKEND_URL = "https://poke-vault-3.preview.emergentagent.com"
 MONGO_URL = "mongodb://localhost:27017"
 DB_NAME = "pokevault"
 
