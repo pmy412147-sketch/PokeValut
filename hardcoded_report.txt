@@ -1,0 +1,248 @@
+======================================================================
+app/+html.tsx  (3)
+  L10 [STR] IE=edge
+  L18 [STR] overflow: auto
+  L23 [STR] \n              body > div:first-child { position: fixed !important; top: 0; left: 0; right: 0;
+======================================================================
+app/_layout.tsx  (1)
+  L75 [STR] #0C0C0C
+======================================================================
+app/achievements.tsx  (1)
+  L139 [STR] ach-${a.code}
+======================================================================
+app/alerts.tsx  (2)
+  L71 [STR] /card/[id]
+  L80 [STR] alert-remove-${item.alert_id}
+======================================================================
+app/bulk-scan.tsx  (2)
+  L127 [STR] ${added} ${t("bs_added")}${failed ? 
+  L128 [STR] /(tabs)/collection
+======================================================================
+app/deals.tsx  (2)
+  L83 [STR] deal-${item.card_id}
+  L86 [STR] /card/[id]
+======================================================================
+app/edit-profile.tsx  (1)
+  L179 [STR] pin-suggest-${s.card_id}
+======================================================================
+app/feed.tsx  (5)
+  L79 [STR] l-${it.listing.listing_id}-${idx}
+  L79 [STR] p-${it.post.post_id}
+  L96 [STR] feed-post-${item.post.post_id}
+  L102 [STR] feed-listing-${l.listing_id}
+  L104 [STR] /listing/[id]
+======================================================================
+app/index.tsx  (1)
+  L24 [STR] /(tabs)/home
+======================================================================
+app/leaderboards.tsx  (8)
+  L71 [STR] lb-tab-${k}
+  L100 [STR] /user/${row.user_id}
+  L102 [STR] lb-row-${i}
+  L104 [STR] rank${i + 1}
+  L116 [STR] @${row.handle}
+  L188 [STR] #FFD700
+  L189 [STR] #C0C0C0
+  L190 [STR] #CD7F32
+======================================================================
+app/login.tsx  (2)
+  L30 [STR] /(tabs)/home
+  L46 [STR] #0C0C0C
+======================================================================
+app/messages.tsx  (3)
+  L78 [STR] thread-${item.other_user_id}
+  L80 [STR] /thread/[id]
+  L91 [STR] @${item.other.handle}
+======================================================================
+app/my-listings.tsx  (2)
+  L78 [STR] /listing/[id]
+  L92 [STR] del-${item.listing_id}
+======================================================================
+app/premium.tsx  (2)
+  L61 [STR] not configured
+  L121 [JSX] PokéVault Premium
+======================================================================
+app/sealed.tsx  (6)
+  L25 [STR] Booster Box
+  L26 [STR] Booster Pack
+  L28 [STR] Promo Pack
+  L111 [STR] sealed-tab-${k}
+  L137 [STR] sealed-item-${item.id}
+  L152 [STR] sealed-add-${item.id}
+======================================================================
+app/sets.tsx  (2)
+  L71 [STR] set-progress-${item.set_id}
+  L72 [STR] /set/${item.set_id}
+======================================================================
+app/share.tsx  (1)
+  L75 [STR] #fff
+======================================================================
+app/trades.tsx  (3)
+  L56 [JSX] s + (t.net_value || 0), 0);\n\n  return (
+  L112 [STR] trade-${item.trade_id}
+  L147 [STR] trade-del-${item.trade_id}
+======================================================================
+app/welcome-language.tsx  (9)
+  L14 [STR] Welcome to PokéVault!
+  L15 [STR] Slovenčina
+  L15 [STR] Vitaj v PokéVaulte!
+  L16 [STR] Vítej v PokéVaultu!
+  L16 [STR] Čeština
+  L30 [STR] /(tabs)/home
+  L41 [JSX] Choose your preferred language · Vyber si jazyk
+  L59 [STR] lang-option-${l.code}
+  L80 [JSX] Continue · Pokračovať
+======================================================================
+app/wishlist.tsx  (2)
+  L75 [STR] /card/[id]
+  L96 [STR] wishlist-remove-${item.card_id}
+======================================================================
+app/listing/[id].tsx  (7)
+  L121 [STR] ${l.quantity} ${t("li_available")}
+  L135 [STR] #F59E0B
+  L159 [STR] li_verdict_${safety.verdict}
+  L188 [STR] /user/[id]
+  L200 [STR] @${l.seller.handle}
+  L215 [STR] /thread/[id]
+  L218 [STR] ${t("li_seed_pre")} ${l.card?.name} ${t("li_seed_mid")} ${format(l.price)}?
+======================================================================
+app/listing/new.tsx  (3)
+  L85 [STR] /listing/[id]
+  L145 [STR] suggest-${s.card_id}
+  L164 [STR] condition-${c}
+======================================================================
+app/set/[id].tsx  (9)
+  L72 [STR] ${data.owned_count} / ${data.set?.total}
+  L74 [STR] ${data.set?.total}
+  L75 [STR] ${data.missing_count} / ${data.set?.total}
+  L79 [STR] ${t("ssl_est_complete")}: ${format(data.estimated_cost)}
+  L81 [STR] ${data.owned_count} ${t("trades_cards")} ${t("ssl_in_collection")}
+  L82 [STR] ${data.owned_count} ${t("ssl_owned_l")} · ${data.missing_count} ${t("ssl_missing_l")}
+  L96 [STR] sl-mode-${m}
+  L125 [STR] /card/${c.card_id}
+  L127 [STR] sl-card-${c.card_id}
+======================================================================
+app/user/[id].tsx  (5)
+  L81 [STR] @${u.handle}
+  L124 [STR] /thread/[id]
+  L140 [STR] /card/[id]
+  L165 [STR] /listing/[id]
+  L166 [STR] user-listing-${l.listing_id}
+======================================================================
+app/trade/new.tsx  (3)
+  L108 [JSX] s + l.value * l.quantity, 0);\n  const net = recvTotal - givenTotal;\n\n  return (
+  L192 [STR] trade-suggest-${s.card_id}
+  L248 [JSX] void;\n  onUpdate: (i: number, p: Partial
+======================================================================
+app/(tabs)/_layout.tsx  (2)
+  L20 [STR] /(tabs)/scan
+  L66 [JSX] Platform.OS === "ios" ? (
+======================================================================
+app/(tabs)/collection.tsx  (7)
+  L100 [STR] filter-chip-${f}
+  L133 [STR] /(tabs)/scan
+  L167 [STR] collection-item-${item.entry_id}
+  L170 [STR] /card/[id]
+  L199 [STR] remove-${item.entry_id}
+  L201 [STR] Remove card
+  L201 [STR] Remove this from your collection?
+======================================================================
+app/(tabs)/home.tsx  (11)
+  L104 [STR] , ${user.name.split(" ")[0]}
+  L124 [STR] /(tabs)/profile
+  L159 [STR] /(tabs)/scan
+  L215 [JSX] Portfolio chart appears after 2+ days of price data. Prices are refreshed every day (or now, wh
+  L225 [JSX] Cost basis
+  L243 [STR] /(tabs)/search
+  L338 [STR] /card/${cotd.card_id}
+  L345 [JSX] CARD OF THE DAY
+  L389 [STR] mover-${m.card_id}
+  L390 [STR] /card/[id]
+  L423 [JSX] Movers appear here after at least 2 days of price data.
+======================================================================
+app/(tabs)/profile.tsx  (44)
+  L30 [STR] &amp;
+  L31 [STR] &lt;
+  L32 [STR] &gt;
+  L62 [STR] \n        <tr>\n          <td class="num">${escapeHtml(it.number ? "#" + it.number : "")}</td>\
+  L67 [STR]  : ""}\n          <td class="qty">${it.quantity && it.quantity > 1 ? it.quantity + "\u00d7" : "
+  L72 [STR] \n      <h2>${escapeHtml(setName)} <span class="count">(${bySet[setName].length})</span></h2>\n
+  L108 [JSX] Generated with PokeVault \u2014 prices intentionally omitted.
+  L125 [STR] Export ${name} (PDF)
+  L128 [STR] PDF saved to ${uri}
+  L237 [STR] Add some cards to your collection first.
+  L237 [STR] Collection empty
+  L242 [STR] ${res.total_qty} card${res.total_qty === 1 ? "" : "s"}
+  L248 [STR] PDF export failed
+  L248 [STR] Unknown error
+  L259 [STR] Add some cards to your wishlist first.
+  L259 [STR] Wishlist empty
+  L264 [STR] ${res.count} card${res.count === 1 ? "" : "s"} I'm looking for
+  L311 [STR] lang-${l}
+  L316 [STR] lang_${l}
+  L332 [STR] currency-${c}
+  L350 [STR] Loading…
+  L352 [STR] ${alertsCount} active
+  L353 [STR] Push notifications disabled
+  L369 [STR] ${wishlistCount} card${wishlistCount === 1 ? "" : "s"}
+  L375 [STR] Posts from trainers you follow
+  L382 [STR] Chat with buyers & sellers
+  L389 [STR] Cards you've listed for sale
+  L396 [STR] Handle, bio, featured cards
+  L403 [STR] See progress per set
+  L410 [STR] Log & track your card trades
+  L417 [STR] Estimate PSA / BGS grade from a photo
+  L424 [STR] Public QR code + link
+  L431 [STR] Cards trading below trend
+  L438 [STR] Unlimited scans, exports & more
+  L445 [STR] Badges & progress
+  L452 [STR] Top collectors this week
+  L458 [STR] Sealed products
+  L459 [STR] Booster boxes, ETBs & bundles
+  L466 [STR] Scan up to 12 cards at once
+  L473 [STR] PDF card list — no prices
+  L473 [STR] Preparing…
+  L479 [STR] Export wishlist (PDF)
+  L480 [STR] PDF list of cards you want
+  L497 [JSX] PokeVault · v1.0.0
+======================================================================
+app/(tabs)/scan.tsx  (6)
+  L96 [STR] /(tabs)/collection
+  L200 [STR] ${t("scan_bulk")} (${bulkQueue.length})
+  L215 [STR] €${result.best_match.price.toFixed(2)}
+  L341 [STR]  · #${best.number}
+  L344 [STR] €${best.price.toFixed(2)}
+  L355 [STR] /card/[id]
+======================================================================
+app/(tabs)/search.tsx  (9)
+  L157 [STR] seg-${seg}
+  L180 [STR] set-chip-${c.key ?? "all"}
+  L205 [STR] filter-${f}
+  L262 [STR] market-card-${item.card_id}
+  L264 [STR] /card/[id]
+  L310 [STR] listing-${item.listing_id}
+  L312 [STR] /listing/[id]
+  L354 [STR] user-${item.user_id}
+  L356 [STR] /user/[id]
+======================================================================
+app/thread/[id].tsx  (2)
+  L82 [STR] /user/[id]
+  L94 [STR] @${other.handle}
+======================================================================
+app/card/[id].tsx  (8)
+  L36 [STR] Reverse Holo
+  L37 [STR] 1st Edition
+  L145 [STR] ${card.name} ${t("cd_added_suffix")}
+  L195 [STR] #0C0C0C
+  L224 [STR] HP ${card.hp}
+  L225 [STR] #${card.number}
+  L240 [STR] variant-${v.code}
+  L264 [STR] cond-${c}
+======================================================================
+app/post/[id].tsx  (3)
+  L100 [STR] comment-${c.comment_id}
+  L110 [STR] @${c.author.handle}
+  L117 [STR] del-comment-${c.comment_id}
+======================================================================
+app/post/new.tsx  (1)
+  L152 [STR] intent-${it.key}

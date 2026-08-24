@@ -42,16 +42,26 @@ type ListItem = {
   quantity?: number;
 };
 
+type PdfLabels = {
+  card: string;
+  variant: string;
+  cond: string;
+  qty: string;
+  other: string;
+  footer: string;
+};
+
 function buildListHtml(opts: {
   title: string;
   subtitle: string;
   items: ListItem[];
   showCondition: boolean;
+  labels: PdfLabels;
 }): string {
-  const { title, subtitle, items, showCondition } = opts;
+  const { title, subtitle, items, showCondition, labels } = opts;
   const bySet: Record<string, ListItem[]> = {};
   items.forEach((it) => {
-    const s = it.set_name || "Other";
+    const s = it.set_name || labels.other;
     (bySet[s] = bySet[s] || []).push(it);
   });
   const sections = Object.keys(bySet)
@@ -73,8 +83,8 @@ function buildListHtml(opts: {
       <h2>${escapeHtml(setName)} <span class="count">(${bySet[setName].length})</span></h2>
       <table>
         <thead><tr>
-          <th class="num">#</th><th>Card</th><th>Variant</th>
-          ${showCondition ? "<th>Cond.</th>" : ""}<th class="qty">Qty</th>
+          <th class="num">#</th><th>${escapeHtml(labels.card)}</th><th>${escapeHtml(labels.variant)}</th>
+          ${showCondition ? `<th>${escapeHtml(labels.cond)}</th>` : ""}<th class="qty">${escapeHtml(labels.qty)}</th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
@@ -105,12 +115,16 @@ function buildListHtml(opts: {
     <h1>Poke<span class="brand">Vault</span> \u00b7 ${escapeHtml(title)}</h1>
     <div class="sub">${escapeHtml(subtitle)} \u00b7 ${new Date().toLocaleDateString()}</div>
     ${sections}
-    <div class="footer">Generated with PokeVault \u2014 prices intentionally omitted.</div>
+    <div class="footer">${escapeHtml(labels.footer)}</div>
   </body>
 </html>`;
 }
 
-async function printOrShare(html: string, name: string): Promise<void> {
+async function printOrShare(
+  html: string,
+  dialogTitle: string,
+  exportedLabels: { exported: string; saved: string },
+): Promise<void> {
   if (Platform.OS === "web") {
     // IMPORTANT: Print.printAsync on web can end up printing the whole app page
     // (the Profile screen) instead of our generated HTML. Render the card list
@@ -122,10 +136,10 @@ async function printOrShare(html: string, name: string): Promise<void> {
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(uri, {
       mimeType: "application/pdf",
-      dialogTitle: `Export ${name} (PDF)`,
+      dialogTitle,
     });
   } else {
-    Alert.alert("Exported", `PDF saved to ${uri}`);
+    Alert.alert(exportedLabels.exported, `${exportedLabels.saved}: ${uri}`);
   }
 }
 
@@ -229,23 +243,35 @@ export default function Profile() {
     }
   };
 
+  const pdfLabels = {
+    card: t("pdf_card"),
+    variant: t("pdf_variant"),
+    cond: t("pdf_cond"),
+    qty: t("pdf_qty"),
+    other: t("pdf_other"),
+    footer: t("pdf_footer"),
+  };
+  const exportedLabels = { exported: t("pf_exported"), saved: t("pf_pdf_saved") };
+
   const exportCollectionPdf = async () => {
     setExportingPdf(true);
     try {
       const res = await api.exportCollectionList();
       if (!res.count) {
-        Alert.alert("Collection empty", "Add some cards to your collection first.");
+        Alert.alert(t("pf_export_empty_col_title"), t("pf_export_empty_col_msg"));
         return;
       }
+      const cardWord = res.total_qty === 1 ? t("pdf_cards_one") : t("pdf_cards_many");
       const html = buildListHtml({
-        title: "Collection",
-        subtitle: `${res.total_qty} card${res.total_qty === 1 ? "" : "s"}`,
+        title: t("pdf_collection"),
+        subtitle: `${res.total_qty} ${cardWord}`,
         items: res.items,
         showCondition: true,
+        labels: pdfLabels,
       });
-      await printOrShare(html, "collection");
+      await printOrShare(html, `${t("pdf_collection")} (PDF)`, exportedLabels);
     } catch (e: any) {
-      Alert.alert("PDF export failed", e?.message || "Unknown error");
+      Alert.alert(t("pf_export_failed"), e?.message || t("bs_unknown_err"));
     } finally {
       setExportingPdf(false);
     }
@@ -256,18 +282,20 @@ export default function Profile() {
     try {
       const res = await api.exportWishlistList();
       if (!res.count) {
-        Alert.alert("Wishlist empty", "Add some cards to your wishlist first.");
+        Alert.alert(t("pf_export_empty_wl_title"), t("pf_export_empty_wl_msg"));
         return;
       }
+      const cardWord = res.count === 1 ? t("pdf_cards_one") : t("pdf_cards_many");
       const html = buildListHtml({
-        title: "Wishlist",
-        subtitle: `${res.count} card${res.count === 1 ? "" : "s"} I'm looking for`,
+        title: t("pdf_wishlist"),
+        subtitle: `${res.count} ${cardWord} ${t("pdf_wl_suffix")}`,
         items: res.items,
         showCondition: false,
+        labels: pdfLabels,
       });
-      await printOrShare(html, "wishlist");
+      await printOrShare(html, `${t("pdf_wishlist")} (PDF)`, exportedLabels);
     } catch (e: any) {
-      Alert.alert("PDF export failed", e?.message || "Unknown error");
+      Alert.alert(t("pf_export_failed"), e?.message || t("bs_unknown_err"));
     } finally {
       setExportingWishlist(false);
     }
@@ -292,7 +320,7 @@ export default function Profile() {
               style={[styles.userName, { fontFamily: typography.displayFamily }]}
               numberOfLines={1}
             >
-              {user?.name || "Trainer"}
+              {user?.name || t("trainer")}
             </Text>
             <Text style={styles.userEmail} numberOfLines={1}>
               {user?.email}
@@ -347,16 +375,16 @@ export default function Profile() {
             title={t("row_alerts")}
             subtitle={
               pushEnabled === null
-                ? "Loading…"
+                ? t("loading")
                 : pushEnabled
-                ? `${alertsCount} active`
-                : "Push notifications disabled"
+                ? `${alertsCount} ${t("pf_active_suffix")}`
+                : t("pf_push_disabled")
             }
             onPress={() => router.push("/alerts")}
             trailing={
               pushEnabled === false ? (
                 <TouchableOpacity onPress={enablePush} style={styles.enableBtn}>
-                  <Text style={styles.enableBtnText}>Enable</Text>
+                  <Text style={styles.enableBtnText}>{t("enable")}</Text>
                 </TouchableOpacity>
               ) : (
                 <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -366,118 +394,118 @@ export default function Profile() {
           <Row
             icon="heart-outline"
             title={t("row_wishlist")}
-            subtitle={`${wishlistCount} card${wishlistCount === 1 ? "" : "s"}`}
+            subtitle={`${wishlistCount} ${t("pf_cards_word")}`}
             onPress={() => router.push("/wishlist")}
           />
           <Row
             icon="chatbubbles-outline"
             title={t("row_feed")}
-            subtitle="Posts from trainers you follow"
+            subtitle={t("pf_sub_feed")}
             onPress={() => router.push("/feed")}
             testID="row-feed"
           />
           <Row
             icon="chatbubble-ellipses-outline"
             title={t("row_messages")}
-            subtitle="Chat with buyers & sellers"
+            subtitle={t("pf_sub_messages")}
             onPress={() => router.push("/messages")}
             testID="row-messages"
           />
           <Row
             icon="storefront-outline"
             title={t("row_my_listings")}
-            subtitle="Cards you've listed for sale"
+            subtitle={t("pf_sub_listings")}
             onPress={() => router.push("/my-listings")}
             testID="row-my-listings"
           />
           <Row
             icon="pencil-outline"
             title={t("row_edit_profile")}
-            subtitle="Handle, bio, featured cards"
+            subtitle={t("pf_sub_edit")}
             onPress={() => router.push("/edit-profile")}
             testID="row-edit-profile"
           />
           <Row
             icon="grid-outline"
             title={t("row_sets")}
-            subtitle="See progress per set"
+            subtitle={t("pf_sub_sets")}
             onPress={() => router.push("/sets")}
             testID="row-sets"
           />
           <Row
             icon="swap-horizontal-outline"
             title={t("row_trades")}
-            subtitle="Log & track your card trades"
+            subtitle={t("pf_sub_trades")}
             onPress={() => router.push("/trades")}
             testID="row-trades"
           />
           <Row
             icon="ribbon-outline"
             title={t("row_grade")}
-            subtitle="Estimate PSA / BGS grade from a photo"
+            subtitle={t("pf_sub_grade")}
             onPress={() => router.push("/grade")}
             testID="row-grade"
           />
           <Row
             icon="qr-code-outline"
             title={t("row_share")}
-            subtitle="Public QR code + link"
+            subtitle={t("pf_sub_share")}
             onPress={() => router.push("/share")}
             testID="row-share"
           />
           <Row
             icon="pricetags-outline"
             title={t("row_deals")}
-            subtitle="Cards trading below trend"
+            subtitle={t("pf_sub_deals")}
             onPress={() => router.push("/deals")}
             testID="row-deals"
           />
           <Row
             icon="diamond-outline"
-            title="Premium"
-            subtitle="Unlimited scans, exports & more"
+            title={t("pf_premium")}
+            subtitle={t("pf_sub_premium")}
             onPress={() => router.push("/premium")}
             testID="row-premium"
           />
           <Row
             icon="trophy-outline"
             title={t("row_achievements")}
-            subtitle="Badges & progress"
+            subtitle={t("pf_sub_achievements")}
             onPress={() => router.push("/achievements")}
             testID="row-achievements"
           />
           <Row
             icon="podium-outline"
-            title="Leaderboards"
-            subtitle="Top collectors this week"
+            title={t("pf_leaderboards")}
+            subtitle={t("pf_sub_leaderboards")}
             onPress={() => router.push("/leaderboards")}
             testID="row-leaderboards"
           />
           <Row
             icon="cube-outline"
-            title="Sealed products"
-            subtitle="Booster boxes, ETBs & bundles"
+            title={t("pf_sealed")}
+            subtitle={t("pf_sub_sealed")}
             onPress={() => router.push("/sealed")}
             testID="row-sealed"
           />
           <Row
             icon="albums-outline"
             title={t("row_bulk_scan")}
-            subtitle="Scan up to 12 cards at once"
+            subtitle={t("pf_sub_bulk")}
             onPress={() => router.push("/bulk-scan")}
             testID="row-bulk-scan"
           />
           <Row
             icon="document-text-outline"
             title={t("row_export_pdf")}
-            subtitle={exportingPdf ? "Preparing…" : "PDF card list — no prices"}
+            subtitle={exportingPdf ? t("pf_preparing") : t("pf_sub_export_pdf")}
             onPress={exportCollectionPdf}
             testID="row-export-pdf"
           />
           <Row
             icon="heart-outline"
-            title="Export wishlist (PDF)"
-            subtitle={exportingWishlist ? "Preparing…" : "PDF list of cards you want"}
+            title={t("pf_wishlist_export")}
+            subtitle={exportingWishlist ? t("pf_preparing") : t("pf_sub_wishlist_export")}
             onPress={exportWishlistPdf}
             testID="row-wishlist-export"
           />

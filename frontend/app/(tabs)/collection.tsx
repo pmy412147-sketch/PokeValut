@@ -198,10 +198,10 @@ export default function Collection() {
                 <TouchableOpacity
                   testID={`remove-${item.entry_id}`}
                   onPress={() =>
-                    Alert.alert("Remove card", "Remove this from your collection?", [
-                      { text: "Cancel", style: "cancel" },
+                    Alert.alert(t("col_remove_title"), t("col_remove_msg"), [
+                      { text: t("cancel"), style: "cancel" },
                       {
-                        text: "Remove",
+                        text: t("remove"),
                         style: "destructive",
                         onPress: () => remove(item.entry_id),
                       },

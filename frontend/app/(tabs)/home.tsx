@@ -213,16 +213,16 @@ export default function Home() {
                 </>
               ) : (
                 <Text style={styles.hintText}>
-                  Portfolio chart appears after 2+ days of price data. Prices are refreshed every day (or now, whenever you open a card).
+                  {t("home_chart_hint")}
                 </Text>
               )}
               <View style={styles.metaRow}>
                 <View style={styles.metaBlock}>
-                  <Text style={styles.metaLabel}>Cards</Text>
+                  <Text style={styles.metaLabel}>{t("home_cards")}</Text>
                   <Text style={styles.metaValue}>{data.count}</Text>
                 </View>
                 <View style={styles.metaBlock}>
-                  <Text style={styles.metaLabel}>Cost basis</Text>
+                  <Text style={styles.metaLabel}>{t("home_cost_basis")}</Text>
                   <Text style={styles.metaValue}>{format(data.total_cost)}</Text>
                 </View>
               </View>
@@ -305,7 +305,7 @@ export default function Home() {
                 onPress={() => router.push("/sealed")}
               >
                 <Ionicons name="cube" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Sealed</Text>
+                <Text style={styles.quickText}>{t("home_q_sealed")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-leaderboards"
@@ -313,7 +313,7 @@ export default function Home() {
                 onPress={() => router.push("/leaderboards")}
               >
                 <Ionicons name="trophy" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Ranks</Text>
+                <Text style={styles.quickText}>{t("home_q_ranks")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-achievements"
@@ -321,7 +321,7 @@ export default function Home() {
                 onPress={() => router.push("/achievements")}
               >
                 <Ionicons name="medal" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Badges</Text>
+                <Text style={styles.quickText}>{t("home_q_badges")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-bulk"
@@ -329,7 +329,7 @@ export default function Home() {
                 onPress={() => router.push("/bulk-scan")}
               >
                 <Ionicons name="albums" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>Bulk</Text>
+                <Text style={styles.quickText}>{t("home_q_bulk")}</Text>
               </TouchableOpacity>
             </View>
 
@@ -342,7 +342,7 @@ export default function Home() {
               >
                 <View style={styles.cotdRibbon}>
                   <Ionicons name="star" size={12} color={colors.onBrandPrimary} />
-                  <Text style={styles.cotdRibbonText}>CARD OF THE DAY</Text>
+                  <Text style={styles.cotdRibbonText}>{t("home_cotd")}</Text>
                 </View>
                 {cotd.image ? (
                   <CardImage source={{ uri: cotd.image }} style={styles.cotdImg} />
@@ -421,7 +421,7 @@ export default function Home() {
             ) : (
               <View style={{ marginTop: spacing.xl, paddingHorizontal: spacing.xl }}>
                 <Text style={styles.hintText}>
-                  Movers appear here after at least 2 days of price data.
+                  {t("home_movers_hint")}
                 </Text>
               </View>
             )}

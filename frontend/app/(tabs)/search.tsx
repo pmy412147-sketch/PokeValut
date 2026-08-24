@@ -72,10 +72,10 @@ export default function Market() {
 
   const filterChips = useMemo(
     () => [
-      { key: null as string | null, label: "All" },
+      { key: null as string | null, label: t("market_all_sets") },
       ...sets.slice(0, 30).map((s) => ({ key: s.set_id as string | null, label: s.name })),
     ],
-    [sets],
+    [sets, t],
   );
 
   // --- Marketplace listings ---
@@ -224,7 +224,7 @@ export default function Market() {
                   ownedFilter === f && styles.filterChipTextActive,
                 ]}
               >
-                {f === "all" ? "All" : f === "owned" ? "Owned" : "Missing"}
+                {f === "all" ? t("filter_all") : f === "owned" ? t("ssl_owned") : t("ssl_missing")}
               </Text>
             </TouchableOpacity>
           ))}
