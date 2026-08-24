@@ -19,10 +19,12 @@ import * as Haptics from "expo-haptics";
 import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import * as api from "@/src/api/client";
+import { useT } from "@/src/i18n";
 
 export default function PremiumScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { t } = useT();
   const [status, setStatus] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -55,10 +57,10 @@ export default function PremiumScreen() {
       }
     } catch (e: any) {
       Alert.alert(
-        "Payment error",
+        t("pr_payment_error"),
         e?.message?.includes("not configured")
-          ? "Premium not yet configured. Please set STRIPE_PREMIUM_PRICE_ID in backend .env."
-          : e?.message || "Unknown error",
+          ? t("pr_not_configured")
+          : e?.message || t("bs_unknown_err"),
       );
     } finally {
       setBusy(false);
@@ -67,22 +69,22 @@ export default function PremiumScreen() {
 
   const cancel = async () => {
     Alert.alert(
-      "Cancel Premium?",
-      "You'll keep access until the end of the current period.",
+      t("pr_cancel_title"),
+      t("pr_cancel_msg"),
       [
-        { text: "Keep Premium", style: "cancel" },
+        { text: t("pr_keep"), style: "cancel" },
         {
-          text: "Cancel",
+          text: t("cancel"),
           style: "destructive",
           onPress: async () => {
             setBusy(true);
             try {
               await api.cancelPremium();
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              Alert.alert("Cancelled", "Your subscription will end at the current period.");
+              Alert.alert(t("pr_cancelled_title"), t("pr_cancelled_msg"));
               load();
             } catch (e: any) {
-              Alert.alert("Error", e?.message || "Unknown error");
+              Alert.alert(t("error"), e?.message || t("bs_unknown_err"));
             } finally {
               setBusy(false);
             }
@@ -100,7 +102,7 @@ export default function PremiumScreen() {
             <Ionicons name="chevron-back" size={24} color={colors.onSurface} />
           </TouchableOpacity>
           <Text style={[styles.title, { fontFamily: typography.displayFamily }]}>
-            Premium
+            {t("pr_title")}
           </Text>
           <View style={{ width: 24 }} />
         </View>
@@ -119,22 +121,22 @@ export default function PremiumScreen() {
             <Text style={[styles.heroTitle, { fontFamily: typography.displayFamily }]}>
               PokéVault Premium
             </Text>
-            <Text style={styles.heroSub}>Serious collectors — level up your vault.</Text>
+            <Text style={styles.heroSub}>{t("pr_hero_sub")}</Text>
             {status?.is_premium ? (
               <View style={styles.activePill}>
                 <Ionicons name="checkmark-circle" size={14} color={colors.success} />
-                <Text style={styles.activeText}>Active</Text>
+                <Text style={styles.activeText}>{t("pr_active")}</Text>
               </View>
             ) : (
               <View style={styles.pricePill}>
                 <Text style={styles.priceAmount}>€{status?.price_eur?.toFixed(2) || "4.99"}</Text>
-                <Text style={styles.pricePer}>/month</Text>
+                <Text style={styles.pricePer}>{t("pr_per_month")}</Text>
               </View>
             )}
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>What you get</Text>
+            <Text style={styles.cardTitle}>{t("pr_what_you_get")}</Text>
             {(status?.features || []).map((f: string, i: number) => (
               <View key={i} style={styles.featureRow}>
                 <View style={styles.featureDot}>
@@ -148,7 +150,7 @@ export default function PremiumScreen() {
           <View style={styles.protection}>
             <Ionicons name="shield-checkmark" size={16} color={colors.brand} />
             <Text style={styles.protectionText}>
-              Free plan is generous: 30 scans/day + 1 export/day. Upgrade only if you need more.
+              {t("pr_protection")}
             </Text>
           </View>
 
@@ -162,7 +164,7 @@ export default function PremiumScreen() {
               {busy ? (
                 <ActivityIndicator color={colors.onSurface} />
               ) : (
-                <Text style={styles.ctaSecondaryText}>Cancel subscription</Text>
+                <Text style={styles.ctaSecondaryText}>{t("pr_cancel_sub")}</Text>
               )}
             </TouchableOpacity>
           ) : (
@@ -178,7 +180,7 @@ export default function PremiumScreen() {
                 <>
                   <Ionicons name="diamond" size={16} color={colors.onBrandPrimary} />
                   <Text style={styles.ctaText}>
-                    Subscribe · €{status?.price_eur?.toFixed(2) || "4.99"}/mo
+                    {t("pr_subscribe")} · €{status?.price_eur?.toFixed(2) || "4.99"}{t("pr_per_mo")}
                   </Text>
                 </>
               )}
@@ -187,7 +189,7 @@ export default function PremiumScreen() {
 
           <TouchableOpacity onPress={() => Linking.openURL("https://stripe.com")} style={styles.footerLink}>
             <Ionicons name="lock-closed" size={11} color={colors.muted} />
-            <Text style={styles.footerText}>Payments securely processed by Stripe</Text>
+            <Text style={styles.footerText}>{t("pr_stripe")}</Text>
           </TouchableOpacity>
         </ScrollView>
       )}

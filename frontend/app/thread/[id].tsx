@@ -17,12 +17,14 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
+import { useT } from "@/src/i18n";
 
 export default function Thread() {
   const { id, seed, listingId } = useLocalSearchParams<{ id: string; seed?: string; listingId?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user: me } = useAuth();
+  const { t } = useT();
   const listRef = useRef<FlatList>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [other, setOther] = useState<any>(null);
@@ -54,13 +56,13 @@ export default function Thread() {
   }, [messages.length]);
 
   const send = async () => {
-    const t = text.trim();
-    if (!t || !id) return;
+    const trimmed = text.trim();
+    if (!trimmed || !id) return;
     setSending(true);
     try {
       const res = await api.sendMessage({
         to_user_id: String(id),
-        text: t,
+        text: trimmed,
         listing_id: listingId ? String(listingId) : undefined,
       });
       setMessages((m) => [...m, res.message]);
@@ -91,7 +93,7 @@ export default function Thread() {
               <Text style={styles.headerName} numberOfLines={1}>
                 {other?.handle ? `@${other.handle}` : other?.name || "…"}
               </Text>
-              <Text style={styles.headerSub}>Tap to view profile</Text>
+              <Text style={styles.headerSub}>{t("tap_view_profile")}</Text>
             </View>
           </TouchableOpacity>
           <View style={{ width: 40 }} />
@@ -125,7 +127,7 @@ export default function Thread() {
             testID="thread-input"
             value={text}
             onChangeText={setText}
-            placeholder="Write a message…"
+            placeholder={t("write_message")}
             placeholderTextColor={colors.muted}
             style={styles.input}
             multiline

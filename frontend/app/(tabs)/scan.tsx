@@ -20,6 +20,7 @@ import { useRouter } from "expo-router";
 import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import * as api from "@/src/api/client";
+import { useT } from "@/src/i18n";
 
 type ScanResult = {
   recognition: any;
@@ -29,6 +30,7 @@ type ScanResult = {
 
 export default function Scan() {
   const router = useRouter();
+  const { t } = useT();
   const cameraRef = useRef<any>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
@@ -59,10 +61,10 @@ export default function Scan() {
       }
     } catch (e: any) {
       if (e?.status === 429) {
-        setError(e?.message || "Daily scan limit reached");
+        setError("__limit__");
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       } else {
-        setError(e?.message || "Recognition failed");
+        setError("__reco__");
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       }
     } finally {
@@ -104,7 +106,7 @@ export default function Scan() {
       });
       if (photo?.base64) await doScan(photo.base64);
     } catch (e) {
-      setError("Could not capture photo");
+      setError("__capture__");
     }
   };
 
@@ -112,7 +114,7 @@ export default function Scan() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"] as any,
       base64: true,
       quality: 0.7,
     });
@@ -134,9 +136,9 @@ export default function Scan() {
     return (
       <SafeAreaView style={styles.center} edges={["top", "bottom"]}>
         <Ionicons name="camera-outline" size={48} color={colors.brand} />
-        <Text style={styles.permTitle}>Camera access needed</Text>
+        <Text style={styles.permTitle}>{t("camera_permission")}</Text>
         <Text style={styles.permSub}>
-          Grant camera access to scan and identify Pokémon cards.
+          {t("scan_camera_hint")}
         </Text>
         {permission.canAskAgain ? (
           <TouchableOpacity
@@ -144,7 +146,7 @@ export default function Scan() {
             style={styles.permBtn}
             onPress={requestPermission}
           >
-            <Text style={styles.permBtnText}>Allow camera</Text>
+            <Text style={styles.permBtnText}>{t("allow_camera")}</Text>
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
@@ -152,12 +154,12 @@ export default function Scan() {
             style={styles.permBtn}
             onPress={() => Linking.openSettings()}
           >
-            <Text style={styles.permBtnText}>Open settings</Text>
+            <Text style={styles.permBtnText}>{t("open_settings")}</Text>
           </TouchableOpacity>
         )}
         <TouchableOpacity onPress={pickFromLibrary} style={{ marginTop: spacing.lg }}>
           <Text style={{ color: colors.brand, fontWeight: "600" }}>
-            Or pick a photo from library
+            {t("pick_from_gallery")}
           </Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -195,7 +197,7 @@ export default function Scan() {
               color={bulkMode ? colors.onBrandPrimary : colors.onSurface}
             />
             <Text style={[styles.bulkToggleText, bulkMode && { color: colors.onBrandPrimary }]}>
-              {bulkMode ? `Bulk (${bulkQueue.length})` : "Bulk"}
+              {bulkMode ? `${t("scan_bulk")} (${bulkQueue.length})` : t("scan_bulk")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={pickFromLibrary} style={styles.iconBtn}>
@@ -223,7 +225,7 @@ export default function Scan() {
           <View style={[styles.arChip, { backgroundColor: colors.success }]}>
             <Ionicons name="checkmark" size={14} color={colors.onBrandPrimary} />
             <Text style={styles.arChipText}>
-              Queued: {result.best_match.name}
+              {t("scan_queued")}: {result.best_match.name}
             </Text>
           </View>
         </View>
@@ -237,7 +239,7 @@ export default function Scan() {
           <View style={[styles.corner, styles.bl]} />
           <View style={[styles.corner, styles.br]} />
         </View>
-        <Text style={styles.reticleHint}>Line the card up inside the frame</Text>
+        <Text style={styles.reticleHint}>{t("line_up_card")}</Text>
       </View>
 
       {/* Bottom sheet-like result */}
@@ -255,7 +257,7 @@ export default function Scan() {
               <>
                 <Ionicons name="checkmark-circle" size={18} color={colors.onBrandPrimary} />
                 <Text style={styles.finishBulkText}>
-                  Add {bulkQueue.length} cards to collection
+                  {t("bs_add")} {bulkQueue.length} {t("trades_cards")} {t("bs_to_collection")}
                 </Text>
               </>
             )}
@@ -264,25 +266,25 @@ export default function Scan() {
         {scanning ? (
           <View style={styles.resultCard}>
             <ActivityIndicator color={colors.brand} />
-            <Text style={styles.resultTitle}>Identifying card…</Text>
+            <Text style={styles.resultTitle}>{t("identifying")}</Text>
           </View>
         ) : result && !bulkMode ? (
           <ResultView result={result} onDismiss={() => setResult(null)} />
         ) : error ? (
           <View style={styles.resultCard}>
-            <Text style={[styles.resultTitle, { color: colors.error }]}>{error}</Text>
-            {error?.includes("Daily scan limit") ? (
+            <Text style={[styles.resultTitle, { color: colors.error }]}>{error === "__limit__" ? t("scan_daily_limit") : error === "__capture__" ? t("scan_capture_failed") : t("scan_recognition_failed")}</Text>
+            {error === "__limit__" ? (
               <TouchableOpacity
                 onPress={() => router.push("/premium")}
                 style={styles.upgradeBtn}
                 testID="scan-upgrade"
               >
                 <Ionicons name="diamond" size={16} color={colors.onBrandPrimary} />
-                <Text style={styles.upgradeText}>Upgrade to Premium</Text>
+                <Text style={styles.upgradeText}>{t("scan_upgrade")}</Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity onPress={() => setError(null)} style={styles.dismissBtn}>
-              <Text style={{ color: colors.onSurface }}>Dismiss</Text>
+              <Text style={{ color: colors.onSurface }}>{t("grade_dismiss")}</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -302,18 +304,19 @@ export default function Scan() {
 
 function ResultView({ result, onDismiss }: { result: ScanResult; onDismiss: () => void }) {
   const router = useRouter();
+  const { t } = useT();
   const best = result.best_match;
   const conf = result.recognition?.confidence ?? 0;
 
   if (!best) {
     return (
       <View style={styles.resultCard}>
-        <Text style={styles.resultTitle}>Couldn&apos;t match this card</Text>
+        <Text style={styles.resultTitle}>{t("not_matched_title")}</Text>
         <Text style={styles.resultSub}>
-          Try again with the whole card in frame and good lighting.
+          {t("not_matched_sub")}
         </Text>
         <TouchableOpacity onPress={onDismiss} style={styles.dismissBtn}>
-          <Text style={{ color: colors.onSurface, fontWeight: "600" }}>Try again</Text>
+          <Text style={{ color: colors.onSurface, fontWeight: "600" }}>{t("try_again")}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -326,7 +329,7 @@ function ResultView({ result, onDismiss }: { result: ScanResult; onDismiss: () =
           <Image source={{ uri: best.image_low || best.image }} style={styles.resultImg} />
         ) : null}
         <View style={{ flex: 1 }}>
-          <Text style={styles.resultLabel}>Recognized</Text>
+          <Text style={styles.resultLabel}>{t("recognized")}</Text>
           <Text
             style={[styles.resultName, { fontFamily: typography.displayFamily }]}
             numberOfLines={2}
@@ -338,10 +341,10 @@ function ResultView({ result, onDismiss }: { result: ScanResult; onDismiss: () =
             {best.number ? ` · #${best.number}` : ""}
           </Text>
           <Text style={styles.resultPrice}>
-            {best.price ? `€${best.price.toFixed(2)}` : "No market price yet"}
+            {best.price ? `€${best.price.toFixed(2)}` : t("scan_no_price")}
           </Text>
           <Text style={styles.resultConf}>
-            Confidence: {Math.round(conf * 100)}%
+            {t("confidence")}: {Math.round(conf * 100)}%
           </Text>
         </View>
       </View>
@@ -351,7 +354,7 @@ function ResultView({ result, onDismiss }: { result: ScanResult; onDismiss: () =
           style={[styles.actionBtn, { flex: 1, borderColor: colors.border, backgroundColor: colors.surfaceTertiary }]}
           onPress={() => router.push({ pathname: "/card/[id]", params: { id: best.card_id } })}
         >
-          <Text style={{ color: colors.onSurface, fontWeight: "600" }}>See details</Text>
+          <Text style={{ color: colors.onSurface, fontWeight: "600" }}>{t("see_details")}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           testID="scan-add-collection"
@@ -369,7 +372,7 @@ function ResultView({ result, onDismiss }: { result: ScanResult; onDismiss: () =
             } catch {}
           }}
         >
-          <Text style={{ color: colors.onBrandPrimary, fontWeight: "700" }}>Add to collection</Text>
+          <Text style={{ color: colors.onBrandPrimary, fontWeight: "700" }}>{t("scan_add_collection")}</Text>
         </TouchableOpacity>
       </View>
     </View>

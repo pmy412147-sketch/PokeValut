@@ -16,9 +16,11 @@ import QRCode from "react-native-qrcode-svg";
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { BACKEND_URL } from "@/src/api/client";
+import { useT } from "@/src/i18n";
 
 export default function ShareScreen() {
   const router = useRouter();
+  const { t } = useT();
   const [state, setState] = useState<{ loading: boolean; enabled: boolean; share_id?: string }>({
     loading: true,
     enabled: false,
@@ -58,7 +60,7 @@ export default function ShareScreen() {
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} testID="back-btn">
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.title}>Share collection</Text>
+          <Text style={styles.title}>{t("share_title")}</Text>
           <View style={{ width: 40 }} />
         </View>
       </SafeAreaView>
@@ -72,7 +74,7 @@ export default function ShareScreen() {
               <View style={styles.qrBox}>
                 <QRCode value={shareUrl} size={220} backgroundColor="#fff" color="#000" />
               </View>
-              <Text style={styles.qrLabel}>Anyone with this QR / link can view your collection.</Text>
+              <Text style={styles.qrLabel}>{t("share_qr_label")}</Text>
               <Text style={styles.linkText} numberOfLines={1}>
                 {shareUrl.replace(/^https?:\/\//, "")}
               </Text>
@@ -83,7 +85,7 @@ export default function ShareScreen() {
               onPress={() => Share.share({ message: shareUrl })}
             >
               <Ionicons name="share-outline" size={16} color={colors.onSurface} />
-              <Text style={styles.actionText}>Share link</Text>
+              <Text style={styles.actionText}>{t("share_link_btn")}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               testID="disable-share-btn"
@@ -91,16 +93,16 @@ export default function ShareScreen() {
               onPress={toggle}
             >
               <Ionicons name="close-circle-outline" size={16} color={colors.error} />
-              <Text style={[styles.actionText, { color: colors.error }]}>Stop sharing</Text>
+              <Text style={[styles.actionText, { color: colors.error }]}>{t("share_stop")}</Text>
             </TouchableOpacity>
           </>
         ) : (
           <>
             <View style={styles.hero}>
               <Ionicons name="qr-code-outline" size={72} color={colors.brand} />
-              <Text style={styles.heroTitle}>Show off your collection</Text>
+              <Text style={styles.heroTitle}>{t("share_hero_title")}</Text>
               <Text style={styles.heroSub}>
-                Generate a public QR code so friends and trade partners can see everything you own with live prices.
+                {t("share_hero_sub")}
               </Text>
             </View>
             <TouchableOpacity
@@ -109,7 +111,7 @@ export default function ShareScreen() {
               onPress={toggle}
             >
               <Ionicons name="qr-code" size={18} color={colors.onBrandPrimary} />
-              <Text style={styles.enableText}>Generate share link</Text>
+              <Text style={styles.enableText}>{t("share_generate")}</Text>
             </TouchableOpacity>
           </>
         )}

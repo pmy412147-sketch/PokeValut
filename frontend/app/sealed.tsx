@@ -18,6 +18,7 @@ import { type as typography } from "@/src/theme/type";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import * as api from "@/src/api/client";
 import { formatPctSigned } from "@/src/utils/format";
+import { useT } from "@/src/i18n";
 
 const KIND_ICON: Record<string, any> = {
   ETB: "cube-outline",
@@ -30,6 +31,7 @@ const KIND_ICON: Record<string, any> = {
 export default function SealedScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { t } = useT();
   const { format } = useCurrency();
   const [tab, setTab] = useState<"catalog" | "mine">("catalog");
   const [loading, setLoading] = useState(true);
@@ -71,10 +73,10 @@ export default function SealedScreen() {
   const add = async (item: any) => {
     try {
       await api.addSealed({ sealed_id: item.id, quantity: 1 });
-      Alert.alert("Added", `${item.name} added to your sealed collection.`);
+      Alert.alert(item.name, t("se_added_suffix"));
       load();
     } catch (e: any) {
-      Alert.alert("Failed", e?.message || "Unknown error");
+      Alert.alert(t("se_failed"), e?.message || t("bs_unknown_err"));
     }
   };
 
@@ -83,7 +85,7 @@ export default function SealedScreen() {
       await api.removeSealed(entry_id);
       load();
     } catch (e: any) {
-      Alert.alert("Failed", e?.message || "Unknown error");
+      Alert.alert(t("se_failed"), e?.message || t("bs_unknown_err"));
     }
   };
 
@@ -95,7 +97,7 @@ export default function SealedScreen() {
             <Ionicons name="chevron-back" size={24} color={colors.onSurface} />
           </TouchableOpacity>
           <Text style={[styles.title, { fontFamily: typography.displayFamily }]}>
-            Sealed
+            {t("se_title")}
           </Text>
           <View style={{ width: 24 }} />
         </View>
@@ -109,7 +111,7 @@ export default function SealedScreen() {
               testID={`sealed-tab-${k}`}
             >
               <Text style={[styles.tabText, tab === k && styles.tabTextActive]}>
-                {k === "catalog" ? "Browse" : "My Sealed"}
+                {k === "catalog" ? t("se_browse") : t("se_mine")}
               </Text>
             </TouchableOpacity>
           ))}
@@ -126,7 +128,7 @@ export default function SealedScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} />}
         >
           <View style={styles.chipsRow}>
-            <Chip label="All" active={!kindFilter} onPress={() => setKindFilter(null)} />
+            <Chip label={t("filter_all")} active={!kindFilter} onPress={() => setKindFilter(null)} />
             {kinds.map((k) => (
               <Chip key={k} label={k} active={kindFilter === k} onPress={() => setKindFilter(k)} />
             ))}
@@ -161,11 +163,11 @@ export default function SealedScreen() {
           {mine && mine.items.length > 0 ? (
             <>
               <View style={styles.summary}>
-                <Text style={styles.summaryLabel}>Total value</Text>
+                <Text style={styles.summaryLabel}>{t("home_total_value")}</Text>
                 <Text style={styles.summaryValue}>{format(mine.total_value)}</Text>
                 <View style={styles.summaryRow}>
                   <Text style={styles.summarySub}>
-                    Cost {format(mine.total_cost)}
+                    {t("se_cost")} {format(mine.total_cost)}
                   </Text>
                   <Text style={[styles.summaryGain, mine.gain >= 0 ? styles.up : styles.down]}>
                     {mine.gain >= 0 ? "+" : ""}
@@ -185,7 +187,7 @@ export default function SealedScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cardName} numberOfLines={2}>{it.product.name}</Text>
                     <Text style={styles.cardMeta}>
-                      Qty {it.quantity} · Cost {format(it.cost)} · Value {format(it.value)}
+                      {t("se_qty")} {it.quantity} · {t("se_cost")} {format(it.cost)} · {t("se_value")} {format(it.value)}
                     </Text>
                     <Text style={[styles.gain, it.gain >= 0 ? styles.up : styles.down]}>
                       {it.gain >= 0 ? "+" : ""}
@@ -201,10 +203,10 @@ export default function SealedScreen() {
           ) : (
             <View style={styles.empty}>
               <Ionicons name="cube-outline" size={48} color={colors.muted} />
-              <Text style={styles.emptyTitle}>No sealed products yet</Text>
-              <Text style={styles.emptySub}>Add booster boxes, ETBs and packs to track their value.</Text>
+              <Text style={styles.emptyTitle}>{t("se_empty_title")}</Text>
+              <Text style={styles.emptySub}>{t("se_empty_sub")}</Text>
               <TouchableOpacity style={styles.browseBtn} onPress={() => setTab("catalog")}>
-                <Text style={styles.browseBtnText}>Browse sealed products</Text>
+                <Text style={styles.browseBtnText}>{t("se_browse_products")}</Text>
               </TouchableOpacity>
             </View>
           )}

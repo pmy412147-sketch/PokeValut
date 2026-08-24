@@ -21,6 +21,7 @@ import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import * as api from "@/src/api/client";
+import { useT } from "@/src/i18n";
 
 type GradeResult = {
   estimate: {
@@ -38,6 +39,7 @@ type GradeResult = {
 
 export default function GradeScreen() {
   const router = useRouter();
+  const { t } = useT();
   const insets = useSafeAreaInsets();
   const { format } = useCurrency();
   const { card_id } = useLocalSearchParams<{ card_id?: string }>();
@@ -73,7 +75,7 @@ export default function GradeScreen() {
       setResult(r);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e: any) {
-      setError(e?.message || "Grading failed");
+      setError(e?.message || t("grade_failed"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setGrading(false);
@@ -90,7 +92,7 @@ export default function GradeScreen() {
       });
       if (photo?.base64) await doGrade(photo.base64);
     } catch {
-      setError("Could not capture photo");
+      setError(t("grade_capture_fail"));
     }
   };
 
@@ -98,7 +100,7 @@ export default function GradeScreen() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"] as any,
       base64: true,
       quality: 0.7,
     });
@@ -125,19 +127,19 @@ export default function GradeScreen() {
     return (
       <SafeAreaView style={styles.center} edges={["top", "bottom"]}>
         <Ionicons name="camera-outline" size={48} color={colors.brand} />
-        <Text style={styles.permTitle}>Camera access needed</Text>
-        <Text style={styles.permSub}>Grant access to grade cards from a photo.</Text>
+        <Text style={styles.permTitle}>{t("camera_permission")}</Text>
+        <Text style={styles.permSub}>{t("grade_perm_sub")}</Text>
         {permission.canAskAgain ? (
           <TouchableOpacity style={styles.permBtn} onPress={requestPermission} testID="perm-request">
-            <Text style={styles.permBtnText}>Allow camera</Text>
+            <Text style={styles.permBtnText}>{t("allow_camera")}</Text>
           </TouchableOpacity>
         ) : (
           <TouchableOpacity style={styles.permBtn} onPress={() => Linking.openSettings()}>
-            <Text style={styles.permBtnText}>Open settings</Text>
+            <Text style={styles.permBtnText}>{t("open_settings")}</Text>
           </TouchableOpacity>
         )}
         <TouchableOpacity onPress={pick} style={{ marginTop: spacing.lg }}>
-          <Text style={{ color: colors.brand, fontWeight: "600" }}>Or pick from gallery</Text>
+          <Text style={{ color: colors.brand, fontWeight: "600" }}>{t("grade_pick_gallery")}</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -152,7 +154,7 @@ export default function GradeScreen() {
             <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} testID="back-btn">
               <Ionicons name="chevron-back" size={24} color={colors.onSurface} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Grade estimate</Text>
+            <Text style={styles.headerTitle}>{t("grade_estimate_title")}</Text>
             <TouchableOpacity onPress={reset} style={styles.iconBtn}>
               <Ionicons name="refresh" size={20} color={colors.onSurface} />
             </TouchableOpacity>
@@ -173,7 +175,7 @@ export default function GradeScreen() {
           {grading ? (
             <View style={styles.loader}>
               <ActivityIndicator color={colors.brand} />
-              <Text style={styles.loaderText}>Analyzing centering, corners, edges & surface…</Text>
+              <Text style={styles.loaderText}>{t("grade_analyzing")}</Text>
             </View>
           ) : result ? (
             <>
@@ -185,41 +187,41 @@ export default function GradeScreen() {
                     : "—"}
                 </Text>
                 <Text style={styles.gradeConf}>
-                  Confidence {Math.round((result.estimate.confidence || 0) * 100)}%
+                  {t("confidence")} {Math.round((result.estimate.confidence || 0) * 100)}%
                 </Text>
               </View>
 
               <View style={styles.metricsCard}>
-                <MetricRow label="Centering" value={result.estimate.centering} />
-                <MetricRow label="Corners" value={result.estimate.corners} />
-                <MetricRow label="Edges" value={result.estimate.edges} />
-                <MetricRow label="Surface" value={result.estimate.surface} />
+                <MetricRow label={t("grade_centering")} value={result.estimate.centering} />
+                <MetricRow label={t("grade_corners")} value={result.estimate.corners} />
+                <MetricRow label={t("grade_edges")} value={result.estimate.edges} />
+                <MetricRow label={t("grade_surface")} value={result.estimate.surface} />
               </View>
 
               {result.estimate.notes ? (
                 <View style={styles.notesCard}>
-                  <Text style={styles.notesLabel}>Analyst notes</Text>
+                  <Text style={styles.notesLabel}>{t("grade_notes")}</Text>
                   <Text style={styles.notesText}>{result.estimate.notes}</Text>
                 </View>
               ) : null}
 
               {result.graded_value_estimate ? (
                 <View style={styles.valueCard}>
-                  <Text style={styles.valueLabel}>Estimated graded value</Text>
+                  <Text style={styles.valueLabel}>{t("grade_est_value")}</Text>
                   <Text style={[styles.valueAmt, { fontFamily: typography.displayFamily }]}>
                     {format(result.graded_value_estimate)}
                   </Text>
                   <Text style={styles.valueHint}>
-                    Rough estimate using our grade × NM market price × PSA multiplier.
+                    {t("grade_value_hint")}
                   </Text>
                 </View>
               ) : null}
 
               {population && (
                 <View style={styles.populationCard}>
-                  <Text style={styles.populationTitle}>PSA population estimate</Text>
+                  <Text style={styles.populationTitle}>{t("grade_pop_title")}</Text>
                   <Text style={styles.populationSub}>
-                    ~{population.total_graded.toLocaleString()} cards graded
+                    ~{population.total_graded.toLocaleString()} {t("grade_cards_graded")}
                   </Text>
                   {(["10", "9", "8", "7", "6", "5-"] as const).map((g) => {
                     const count = population.distribution[g] || 0;
@@ -246,14 +248,13 @@ export default function GradeScreen() {
                     );
                   })}
                   <Text style={styles.populationNote}>
-                    ℹ️ Heuristic estimate. Real PSA GemRate data requires paid provider.
+                    {t("grade_pop_note")}
                   </Text>
                 </View>
               )}
 
               <Text style={styles.disclaimer}>
-                ⚠️ This is an AI estimate for reference only. Final grading requires professional
-                inspection (PSA, BGS, CGC).
+                {t("grade_disclaimer")}
               </Text>
             </>
           ) : null}
@@ -278,7 +279,7 @@ export default function GradeScreen() {
           <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
             <Ionicons name="chevron-back" size={24} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Grade card</Text>
+          <Text style={styles.headerTitle}>{t("grade_card_title")}</Text>
           <TouchableOpacity onPress={pick} style={styles.iconBtn}>
             <Ionicons name="images-outline" size={22} color={colors.onSurface} />
           </TouchableOpacity>
@@ -293,7 +294,7 @@ export default function GradeScreen() {
           <View style={[styles.corner, styles.br]} />
         </View>
         <Text style={styles.hint}>
-          Fill the frame with the card{"\n"}Bright, even light. No glare.
+          {t("grade_frame_hint")}
         </Text>
       </View>
 
@@ -303,7 +304,7 @@ export default function GradeScreen() {
             <View style={styles.errorCard}>
               <Text style={styles.errorText}>{error}</Text>
               <TouchableOpacity onPress={() => setError(null)}>
-                <Text style={{ color: colors.onSurface, marginTop: spacing.sm }}>Dismiss</Text>
+                <Text style={{ color: colors.onSurface, marginTop: spacing.sm }}>{t("grade_dismiss")}</Text>
               </TouchableOpacity>
             </View>
           ) : (

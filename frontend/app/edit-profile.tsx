@@ -18,10 +18,12 @@ import { useRouter } from "expo-router";
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
+import { useT } from "@/src/i18n";
 
 export default function EditProfile() {
   const { user, refresh } = useAuth();
   const router = useRouter();
+  const { t } = useT();
   const insets = useSafeAreaInsets();
   const [handle, setHandle] = useState("");
   const [bio, setBio] = useState("");
@@ -81,7 +83,7 @@ export default function EditProfile() {
       await refresh();
       router.back();
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Failed to save");
+      Alert.alert(t("error"), e?.message || t("ep_save_fail"));
     } finally {
       setSaving(false);
     }
@@ -94,9 +96,9 @@ export default function EditProfile() {
           <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} testID="back-btn">
             <Ionicons name="close" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Edit profile</Text>
+          <Text style={styles.headerTitle}>{t("edit_profile_title")}</Text>
           <TouchableOpacity testID="save-profile" onPress={save} disabled={saving} style={styles.saveBtn}>
-            <Text style={styles.saveText}>{saving ? "…" : "Save"}</Text>
+            <Text style={styles.saveText}>{saving ? "…" : t("save")}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -107,7 +109,7 @@ export default function EditProfile() {
           keyboardShouldPersistTaps="handled"
         >
           <View>
-            <Text style={styles.fieldLabel}>Handle</Text>
+            <Text style={styles.fieldLabel}>{t("ep_handle")}</Text>
             <View style={styles.handleWrap}>
               <Text style={styles.at}>@</Text>
               <TextInput
@@ -120,15 +122,15 @@ export default function EditProfile() {
                 testID="edit-handle"
               />
             </View>
-            <Text style={styles.hint}>3-20 characters, letters/numbers/_. Others find you by this.</Text>
+            <Text style={styles.hint}>{t("ep_handle_hint")}</Text>
           </View>
 
           <View>
-            <Text style={styles.fieldLabel}>Bio</Text>
+            <Text style={styles.fieldLabel}>{t("ep_bio")}</Text>
             <TextInput
               value={bio}
               onChangeText={setBio}
-              placeholder="Trainer from Pallet Town, holo hunter…"
+              placeholder={t("ep_bio_ph")}
               placeholderTextColor={colors.muted}
               style={[styles.input, { minHeight: 80, textAlignVertical: "top" }]}
               multiline
@@ -138,8 +140,8 @@ export default function EditProfile() {
           </View>
 
           <View>
-            <Text style={styles.fieldLabel}>Featured cards ({pinned.length}/3)</Text>
-            <Text style={styles.hint}>Pinned to the top of your profile.</Text>
+            <Text style={styles.fieldLabel}>{t("ep_featured")} ({pinned.length}/3)</Text>
+            <Text style={styles.hint}>{t("ep_featured_hint")}</Text>
             <View style={styles.pinRow}>
               {pinned.map((p) => (
                 <View key={p.card_id} style={styles.pinCard}>
@@ -153,7 +155,7 @@ export default function EditProfile() {
               {pinned.length < 3 ? (
                 <View style={[styles.pinCard, { justifyContent: "center", alignItems: "center", opacity: 0.6 }]}>
                   <Ionicons name="add" size={24} color={colors.brand} />
-                  <Text style={{ color: colors.brand, fontSize: 11, fontWeight: "700" }}>Search below</Text>
+                  <Text style={{ color: colors.brand, fontSize: 11, fontWeight: "700" }}>{t("ep_search_below")}</Text>
                 </View>
               ) : null}
             </View>
@@ -164,7 +166,7 @@ export default function EditProfile() {
                   <TextInput
                     value={query}
                     onChangeText={setQuery}
-                    placeholder="Search a card to pin"
+                    placeholder={t("ep_search_ph")}
                     placeholderTextColor={colors.muted}
                     style={{ flex: 1, color: colors.onSurface }}
                   />

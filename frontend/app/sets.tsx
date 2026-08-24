@@ -15,9 +15,11 @@ import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { LoadingState, EmptyState } from "@/src/components/states";
 import { formatPct } from "@/src/utils/format";
+import { useT } from "@/src/i18n";
 
 export default function SetsProgress() {
   const router = useRouter();
+  const { t } = useT();
   const [sets, setSets] = useState<any[] | null>(null);
 
   const load = useCallback(async () => {
@@ -46,7 +48,7 @@ export default function SetsProgress() {
           >
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.title}>Set completion</Text>
+          <Text style={styles.title}>{t("sets_title")}</Text>
           <View style={{ width: 40 }} />
         </View>
       </SafeAreaView>
@@ -55,8 +57,8 @@ export default function SetsProgress() {
       ) : sets.length === 0 ? (
         <EmptyState
           icon="grid-outline"
-          title="No sets yet"
-          subtitle="Add cards to your collection to see set-completion progress here."
+          title={t("sets_empty")}
+          subtitle={t("sets_empty_sub")}
         />
       ) : (
         <FlatList

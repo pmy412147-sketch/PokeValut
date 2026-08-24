@@ -17,11 +17,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
+import { useT } from "@/src/i18n";
 
 const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"] as const;
 
 export default function NewListing() {
   const router = useRouter();
+  const { t } = useT();
   const insets = useSafeAreaInsets();
   const { card_id } = useLocalSearchParams<{ card_id?: string }>();
   const [query, setQuery] = useState("");
@@ -49,10 +51,10 @@ export default function NewListing() {
       setSuggestions([]);
       return;
     }
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api.searchCards(query).then((r) => setSuggestions((r.cards || []).slice(0, 8))).catch(() => setSuggestions([]));
     }, 300);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [query, card]);
 
   const pick = async (item: any) => {
@@ -66,9 +68,9 @@ export default function NewListing() {
   };
 
   const save = async () => {
-    if (!card) return Alert.alert("Missing", "Pick a card first");
+    if (!card) return Alert.alert(t("ln_missing"), t("ln_pick_first"));
     const p = parseFloat(price);
-    if (!p || p <= 0) return Alert.alert("Missing", "Enter a valid price");
+    if (!p || p <= 0) return Alert.alert(t("ln_missing"), t("ln_valid_price"));
     setSaving(true);
     try {
       const res = await api.createListing({
@@ -82,7 +84,7 @@ export default function NewListing() {
       });
       router.replace({ pathname: "/listing/[id]", params: { id: res.listing.listing_id } });
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Failed to create listing");
+      Alert.alert(t("error"), e?.message || t("ln_create_fail"));
     } finally {
       setSaving(false);
     }
@@ -95,7 +97,7 @@ export default function NewListing() {
           <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} testID="back-btn">
             <Ionicons name="close" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>List a card</Text>
+          <Text style={styles.headerTitle}>{t("list_a_card")}</Text>
           <View style={{ width: 40 }} />
         </View>
       </SafeAreaView>
@@ -113,7 +115,7 @@ export default function NewListing() {
                 <Text style={styles.cardName}>{card.name}</Text>
                 <Text style={styles.cardMeta}>{card.set_name}</Text>
                 {card.price ? (
-                  <Text style={styles.cardMarket}>Market: €{card.price.toFixed(2)}</Text>
+                  <Text style={styles.cardMarket}>{t("ln_market")}: €{card.price.toFixed(2)}</Text>
                 ) : null}
               </View>
               <TouchableOpacity onPress={() => setCard(null)} style={styles.swapBtn} testID="swap-card">
@@ -122,14 +124,14 @@ export default function NewListing() {
             </View>
           ) : (
             <>
-              <Text style={styles.fieldLabel}>Which card?</Text>
+              <Text style={styles.fieldLabel}>{t("ln_which_card")}</Text>
               <View style={styles.searchBar}>
                 <Ionicons name="search" size={18} color={colors.onSurfaceSecondary} />
                 <TextInput
                   autoFocus
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Search Pokémon card…"
+                  placeholder={t("ph_search_card")}
                   placeholderTextColor={colors.muted}
                   style={{ flex: 1, color: colors.onSurface, fontSize: 15 }}
                   testID="listing-card-search"
@@ -154,7 +156,7 @@ export default function NewListing() {
           )}
 
           <View>
-            <Text style={styles.fieldLabel}>Condition</Text>
+            <Text style={styles.fieldLabel}>{t("ln_condition")}</Text>
             <View style={styles.condRow}>
               {CONDITIONS.map((c) => (
                 <TouchableOpacity
@@ -170,7 +172,7 @@ export default function NewListing() {
           </View>
 
           <View>
-            <Text style={styles.fieldLabel}>Price (EUR)</Text>
+            <Text style={styles.fieldLabel}>{t("ln_price_eur")}</Text>
             <TextInput
               value={price}
               onChangeText={setPrice}
@@ -183,11 +185,11 @@ export default function NewListing() {
           </View>
 
           <View>
-            <Text style={styles.fieldLabel}>Shipping (optional)</Text>
+            <Text style={styles.fieldLabel}>{t("ln_shipping")}</Text>
             <TextInput
               value={shipping}
               onChangeText={setShipping}
-              placeholder="e.g. Registered EU only, €5"
+              placeholder={t("ln_shipping_ph")}
               placeholderTextColor={colors.muted}
               style={styles.input}
               testID="listing-shipping"
@@ -195,11 +197,11 @@ export default function NewListing() {
           </View>
 
           <View>
-            <Text style={styles.fieldLabel}>Notes (optional)</Text>
+            <Text style={styles.fieldLabel}>{t("ln_notes")}</Text>
             <TextInput
               value={description}
               onChangeText={setDescription}
-              placeholder="Extra details buyers should know"
+              placeholder={t("ln_notes_ph")}
               placeholderTextColor={colors.muted}
               style={[styles.input, { minHeight: 80, textAlignVertical: "top" }]}
               multiline
@@ -216,7 +218,7 @@ export default function NewListing() {
           onPress={save}
           disabled={saving || !card}
         >
-          <Text style={styles.saveText}>{saving ? "Publishing…" : "Publish listing"}</Text>
+          <Text style={styles.saveText}>{saving ? t("ln_publishing") : t("ln_publish")}</Text>
         </TouchableOpacity>
       </SafeAreaView>
     </View>

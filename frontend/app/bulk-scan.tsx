@@ -20,6 +20,7 @@ import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import * as api from "@/src/api/client";
+import { useT } from "@/src/i18n";
 
 type Result = {
   index: number;
@@ -31,6 +32,7 @@ type Result = {
 export default function BulkScanScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { t } = useT();
   const { format } = useCurrency();
   const [picked, setPicked] = useState<{ uri: string; b64: string }[]>([]);
   const [scanning, setScanning] = useState(false);
@@ -42,7 +44,7 @@ export default function BulkScanScreen() {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert("Permission needed", "Please allow photo access to pick multiple cards.");
+        Alert.alert(t("bs_perm_title"), t("bs_perm_msg"));
         return;
       }
       const res = await ImagePicker.launchImageLibraryAsync({
@@ -70,13 +72,13 @@ export default function BulkScanScreen() {
       );
       const clean = items.filter(Boolean) as { uri: string; b64: string }[];
       if (clean.length === 0) {
-        Alert.alert("Couldn't read images", "Please try again or pick different photos.");
+        Alert.alert(t("bs_read_fail_title"), t("bs_read_fail_msg"));
         return;
       }
       setPicked(clean);
       setResults([]);
     } catch (e: any) {
-      Alert.alert("Photo picker error", e?.message || "Could not open the photo library.");
+      Alert.alert(t("bs_picker_err_title"), e?.message || t("bs_picker_err_msg"));
     } finally {
       setReading(false);
     }
@@ -90,7 +92,7 @@ export default function BulkScanScreen() {
       setResults(r.results || []);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e: any) {
-      Alert.alert("Scan failed", e?.message || "Unknown error");
+      Alert.alert(t("bs_scan_fail"), e?.message || t("bs_unknown_err"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setScanning(false);
@@ -100,7 +102,7 @@ export default function BulkScanScreen() {
   const addAllMatched = async () => {
     const matched = results.filter((r) => r.best_match?.card_id);
     if (matched.length === 0) {
-      Alert.alert("Nothing to add", "No cards were matched to add.");
+      Alert.alert(t("bs_nothing_title"), t("bs_nothing_msg"));
       return;
     }
     setAddingAll(true);
@@ -121,9 +123,9 @@ export default function BulkScanScreen() {
     setAddingAll(false);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     Alert.alert(
-      "Bulk import complete",
-      `${added} added${failed ? ` · ${failed} failed` : ""}`,
-      [{ text: "OK", onPress: () => router.replace("/(tabs)/collection") }],
+      t("bs_import_done"),
+      `${added} ${t("bs_added")}${failed ? ` · ${failed} ${t("bs_failed")}` : ""}`,
+      [{ text: t("ok"), onPress: () => router.replace("/(tabs)/collection") }],
     );
   };
 
@@ -140,7 +142,7 @@ export default function BulkScanScreen() {
             <Ionicons name="chevron-back" size={24} color={colors.onSurface} />
           </TouchableOpacity>
           <Text style={[styles.title, { fontFamily: typography.displayFamily }]}>
-            Bulk Scan
+            {t("bs_title")}
           </Text>
           <View style={{ width: 24 }} />
         </View>
@@ -153,8 +155,7 @@ export default function BulkScanScreen() {
         }}
       >
         <Text style={styles.hint}>
-          Pick up to 12 photos of cards from your gallery. The AI will identify each one and
-          match it against the catalog. Ideal for adding a booster pack all at once.
+          {t("bs_hint")}
         </Text>
 
         {picked.length === 0 ? (
@@ -170,7 +171,7 @@ export default function BulkScanScreen() {
             ) : (
               <Ionicons name="images-outline" size={26} color={colors.onBrandPrimary} />
             )}
-            <Text style={styles.pickBtnText}>{reading ? "Loading photos…" : "Pick photos"}</Text>
+            <Text style={styles.pickBtnText}>{reading ? t("bs_loading") : t("bs_pick")}</Text>
           </TouchableOpacity>
         ) : (
           <>
@@ -192,7 +193,7 @@ export default function BulkScanScreen() {
                         </View>
                       ) : (
                         <View style={[styles.tileFooter, { backgroundColor: "rgba(239,68,68,0.35)" }]}>
-                          <Text style={styles.tileName}>No match</Text>
+                          <Text style={styles.tileName}>{t("bs_no_match")}</Text>
                         </View>
                       )
                     ) : scanning ? (
@@ -212,7 +213,7 @@ export default function BulkScanScreen() {
                 disabled={scanning || addingAll}
               >
                 <Ionicons name="trash-outline" size={16} color={colors.onSurface} />
-                <Text style={styles.secondaryText}>Clear</Text>
+                <Text style={styles.secondaryText}>{t("bs_clear")}</Text>
               </TouchableOpacity>
 
               {results.length === 0 ? (
@@ -228,7 +229,7 @@ export default function BulkScanScreen() {
                     <>
                       <Ionicons name="scan" size={16} color={colors.onBrandPrimary} />
                       <Text style={styles.primaryText}>
-                        Scan {picked.length} card{picked.length === 1 ? "" : "s"}
+                        {t("bs_scan_action")} {picked.length} {t("trades_cards")}
                       </Text>
                     </>
                   )}
@@ -246,7 +247,7 @@ export default function BulkScanScreen() {
                     <>
                       <Ionicons name="add-circle" size={16} color={colors.onBrandPrimary} />
                       <Text style={styles.primaryText}>
-                        Add {results.filter((r) => r.best_match).length} to collection
+                        {t("bs_add")} {results.filter((r) => r.best_match).length} {t("bs_to_collection")}
                       </Text>
                     </>
                   )}

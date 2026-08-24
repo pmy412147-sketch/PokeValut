@@ -18,9 +18,11 @@ import * as ImagePicker from "expo-image-picker";
 
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
+import { useT } from "@/src/i18n";
 
 export default function NewPost() {
   const router = useRouter();
+  const { t } = useT();
   const insets = useSafeAreaInsets();
   const { card_id } = useLocalSearchParams<{ card_id?: string }>();
   const [text, setText] = useState("");
@@ -32,14 +34,14 @@ export default function NewPost() {
   const [showCardPicker, setShowCardPicker] = useState(false);
 
   const INTENTS = [
-    { key: "want", emoji: "🔎", label: "Looking for", text: "Looking for this card — anyone selling?" },
-    { key: "sell", emoji: "💰", label: "For sale", text: "For sale — DM me if interested!" },
-    { key: "trade", emoji: "🔁", label: "For trade", text: "Up for trade — what do you have?" },
-    { key: "show", emoji: "✨", label: "Show off", text: "Look what I just pulled! ✨" },
+    { key: "want", emoji: "🔎", label: t("intent_want_label"), text: t("intent_want_text") },
+    { key: "sell", emoji: "💰", label: t("intent_sell_label"), text: t("intent_sell_text") },
+    { key: "trade", emoji: "🔁", label: t("intent_trade_label"), text: t("intent_trade_text") },
+    { key: "show", emoji: "✨", label: t("intent_show_label"), text: t("intent_show_text") },
   ];
 
-  const applyIntent = (t: string) => {
-    setText((prev) => (prev.trim() ? prev : t));
+  const applyIntent = (preset: string) => {
+    setText((prev) => (prev.trim() ? prev : preset));
   };
 
   useEffect(() => {
@@ -53,10 +55,10 @@ export default function NewPost() {
       setSuggestions([]);
       return;
     }
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api.searchCards(query).then((r) => setSuggestions((r.cards || []).slice(0, 6))).catch(() => {});
     }, 300);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [query, showCardPicker]);
 
   const pickImage = async () => {
@@ -84,7 +86,7 @@ export default function NewPost() {
 
   const submit = async () => {
     if (!text.trim() && !imageB64 && !attachedCard) {
-      Alert.alert("Empty", "Add text, image or card first");
+      Alert.alert(t("np_empty_title"), t("np_empty_msg"));
       return;
     }
     setSaving(true);
@@ -96,7 +98,7 @@ export default function NewPost() {
       });
       router.back();
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Failed to post");
+      Alert.alert(t("error"), e?.message || t("np_fail"));
     } finally {
       setSaving(false);
     }
@@ -109,14 +111,14 @@ export default function NewPost() {
           <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} testID="back-btn">
             <Ionicons name="close" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>New post</Text>
+          <Text style={styles.headerTitle}>{t("new_post")}</Text>
           <TouchableOpacity
             testID="submit-post"
             onPress={submit}
             disabled={saving}
             style={styles.postBtn}
           >
-            <Text style={styles.postBtnText}>{saving ? "…" : "Post"}</Text>
+            <Text style={styles.postBtnText}>{saving ? "…" : t("post")}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -129,7 +131,7 @@ export default function NewPost() {
             testID="post-text-input"
             value={text}
             onChangeText={setText}
-            placeholder="What's on your mind?"
+            placeholder={t("whats_on_mind")}
             placeholderTextColor={colors.muted}
             style={styles.textArea}
             multiline
@@ -191,7 +193,7 @@ export default function NewPost() {
                   autoFocus
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Search a card"
+                  placeholder={t("np_search_card")}
                   placeholderTextColor={colors.muted}
                   style={{ flex: 1, color: colors.onSurface }}
                 />
@@ -221,7 +223,7 @@ export default function NewPost() {
       <SafeAreaView edges={["bottom"]} style={styles.toolbar}>
         <TouchableOpacity onPress={pickImage} style={styles.toolBtn} testID="attach-image">
           <Ionicons name="image-outline" size={22} color={colors.brand} />
-          <Text style={styles.toolText}>Image</Text>
+          <Text style={styles.toolText}>{t("image")}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => setShowCardPicker(true)}
@@ -230,7 +232,7 @@ export default function NewPost() {
           disabled={!!attachedCard}
         >
           <Ionicons name="pricetag-outline" size={22} color={attachedCard ? colors.muted : colors.brand} />
-          <Text style={[styles.toolText, attachedCard && { color: colors.muted }]}>Card</Text>
+          <Text style={[styles.toolText, attachedCard && { color: colors.muted }]}>{t("card")}</Text>
         </TouchableOpacity>
       </SafeAreaView>
     </View>

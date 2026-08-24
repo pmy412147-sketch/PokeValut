@@ -7,9 +7,11 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { LoadingState, EmptyState } from "@/src/components/states";
+import { useT } from "@/src/i18n";
 
 export default function Alerts() {
   const router = useRouter();
+  const { t } = useT();
   const [items, setItems] = useState<any[] | null>(null);
 
   const load = useCallback(async () => {
@@ -41,7 +43,7 @@ export default function Alerts() {
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} testID="back-btn">
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.title}>Price alerts</Text>
+          <Text style={styles.title}>{t("alerts_title")}</Text>
           <View style={{ width: 40 }} />
         </View>
       </SafeAreaView>
@@ -50,8 +52,8 @@ export default function Alerts() {
       ) : items.length === 0 ? (
         <EmptyState
           icon="notifications-outline"
-          title="No alerts yet"
-          subtitle="Open any card and tap 'Notify me when price moves' to add one."
+          title={t("alerts_empty")}
+          subtitle={t("alerts_empty_sub")}
         />
       ) : (
         <FlatList
@@ -69,7 +71,7 @@ export default function Alerts() {
                   router.push({ pathname: "/card/[id]", params: { id: item.card_id } })
                 }
               >
-                <Text style={styles.name}>Card #{item.card_id}</Text>
+                <Text style={styles.name}>{t("alerts_card")} #{item.card_id}</Text>
                 <Text style={styles.sub}>
                   ±{item.threshold_percent}% · {item.direction}
                 </Text>

@@ -25,20 +25,22 @@ import { TimeframeChips, TF_DAYS, Timeframe } from "@/src/components/TimeframeCh
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { useOwned } from "@/src/context/OwnedContext";
 import { formatPctSigned } from "@/src/utils/format";
+import { useT } from "@/src/i18n";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
 const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"] as const;
 const VARIANTS = [
-  { code: "normal", label: "Normal" },
-  { code: "holo", label: "Holo" },
-  { code: "reverse_holo", label: "Reverse Holo" },
-  { code: "first_edition", label: "1st Edition" },
+  { code: "normal", label: "Normal", labelKey: "cd_v_normal" },
+  { code: "holo", label: "Holo", labelKey: "cd_v_holo" },
+  { code: "reverse_holo", label: "Reverse Holo", labelKey: "cd_v_reverse" },
+  { code: "first_edition", label: "1st Edition", labelKey: "cd_v_first" },
 ] as const;
 
 export default function CardDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { t } = useT();
   const insets = useSafeAreaInsets();
   const { format } = useCurrency();
   const { refresh: refreshOwned } = useOwned();
@@ -140,9 +142,9 @@ export default function CardDetail() {
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       refreshOwned();
-      Alert.alert("Added", `${card.name} added to your collection`);
+      Alert.alert(t("cd_added_title"), `${card.name} ${t("cd_added_suffix")}`);
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Failed to add");
+      Alert.alert(t("error"), e?.message || t("cd_add_fail"));
     } finally {
       setSaving(false);
     }
@@ -166,9 +168,9 @@ export default function CardDetail() {
     if (!card) return;
     try {
       await api.createAlert({ card_id: card.card_id, threshold_percent: 10, direction: "any" });
-      Alert.alert("Alert set", "You'll be notified when this card moves ±10%");
+      Alert.alert(t("cd_alert_set"), t("cd_alert_msg"));
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Failed to set alert");
+      Alert.alert(t("error"), e?.message || t("cd_alert_fail"));
     }
   };
 
@@ -223,12 +225,12 @@ export default function CardDetail() {
             {card.number ? <MetaPill icon="pricetag-outline" text={`#${card.number}`} /> : null}
           </View>
 
-          <Text style={styles.subLabel}>Market price</Text>
+          <Text style={styles.subLabel}>{t("market_price")}</Text>
           <Text style={[styles.price, { fontFamily: typography.displayFamily }]}>
             {displayPrice != null ? format(Number(displayPrice)) : "—"}
           </Text>
 
-          <Text style={styles.subLabel}>Variant</Text>
+          <Text style={styles.subLabel}>{t("cd_variant")}</Text>
           <View style={styles.variantRow}>
             {VARIANTS.map((v) => {
               const active = v.code === variant;
@@ -243,14 +245,14 @@ export default function CardDetail() {
                   style={[styles.variantChip, active && styles.variantChipActive]}
                 >
                   <Text style={[styles.variantChipText, active && styles.variantChipTextActive]}>
-                    {v.label}
+                    {t(v.labelKey)}
                   </Text>
                 </TouchableOpacity>
               );
             })}
           </View>
 
-          <Text style={styles.subLabel}>Condition</Text>
+          <Text style={styles.subLabel}>{t("ln_condition")}</Text>
           {/* Condition selector */}
           <View style={styles.condRow}>
             {CONDITIONS.map((c) => {
@@ -278,7 +280,7 @@ export default function CardDetail() {
           <View style={styles.chartCard}>
             <View style={styles.chartHeader}>
               <View>
-                <Text style={styles.chartTitle}>Price history</Text>
+                <Text style={styles.chartTitle}>{t("price_history")}</Text>
                 {priceChange ? (
                   <Text
                     style={{
@@ -292,7 +294,7 @@ export default function CardDetail() {
                     {format(priceChange.abs)})
                   </Text>
                 ) : (
-                  <Text style={styles.chartSub}>{history.length} data point{history.length === 1 ? "" : "s"}</Text>
+                  <Text style={styles.chartSub}>{history.length} {t("cd_data_points")}</Text>
                 )}
               </View>
               <TimeframeChips value={tf} onChange={setTf} testIDPrefix="card-tf" />
@@ -307,7 +309,7 @@ export default function CardDetail() {
               <View style={styles.chartEmpty}>
                 <Ionicons name="analytics-outline" size={24} color={colors.muted} />
                 <Text style={styles.chartEmptyText}>
-                  Chart appears once we&apos;ve seen this card&apos;s price on more than one day.
+                  {t("chart_empty")}
                 </Text>
               </View>
             )}
@@ -343,7 +345,7 @@ export default function CardDetail() {
             }
           >
             <Ionicons name="storefront" size={16} color={colors.brand} />
-            <Text style={styles.listBtnText}>List this card for sale</Text>
+            <Text style={styles.listBtnText}>{t("list_this_card")}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -354,7 +356,7 @@ export default function CardDetail() {
             }
           >
             <Ionicons name="megaphone-outline" size={16} color={colors.onSurface} />
-            <Text style={styles.postAboutText}>Post about this card</Text>
+            <Text style={styles.postAboutText}>{t("post_about_card")}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -363,7 +365,7 @@ export default function CardDetail() {
             onPress={createAlert}
           >
             <Ionicons name="notifications-outline" size={16} color={colors.brand} />
-            <Text style={styles.alertBtnText}>Notify me when price moves ±10%</Text>
+            <Text style={styles.alertBtnText}>{t("notify_movement")}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -380,7 +382,7 @@ export default function CardDetail() {
           ) : (
             <>
               <Ionicons name="add-circle" size={18} color={colors.onBrandPrimary} />
-              <Text style={styles.primaryCtaText}>Add {condition} · {displayPrice != null ? format(Number(displayPrice)) : ""}</Text>
+              <Text style={styles.primaryCtaText}>{t("add_to_collection")} {condition} · {displayPrice != null ? format(Number(displayPrice)) : ""}</Text>
             </>
           )}
         </TouchableOpacity>

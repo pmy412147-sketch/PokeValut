@@ -16,6 +16,7 @@ import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import * as api from "@/src/api/client";
+import { useT } from "@/src/i18n";
 
 type Ach = {
   code: string;
@@ -32,6 +33,7 @@ type Ach = {
 export default function AchievementsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { t } = useT();
   const { format } = useCurrency();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -90,7 +92,7 @@ export default function AchievementsScreen() {
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
           <Text style={[styles.title, { fontFamily: typography.displayFamily }]}>
-            Achievements
+            {t("row_achievements")}
           </Text>
           <View style={{ width: 32 }} />
         </View>
@@ -116,7 +118,7 @@ export default function AchievementsScreen() {
               <Text style={styles.summaryTitle}>
                 {data.unlocked_count} / {data.total}
               </Text>
-              <Text style={styles.summarySub}>Badges unlocked</Text>
+              <Text style={styles.summarySub}>{t("ach_badges_unlocked")}</Text>
               <View style={styles.progressBar}>
                 <View
                   style={[

@@ -19,10 +19,12 @@ import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { formatPctSigned } from "@/src/utils/format";
 import { useAuth } from "@/src/context/AuthContext";
+import { useT } from "@/src/i18n";
 
 export default function ListingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { t } = useT();
   const insets = useSafeAreaInsets();
   const { format } = useCurrency();
   const { user: me } = useAuth();
@@ -54,10 +56,10 @@ export default function ListingDetail() {
   const diffColor = diff != null ? (diff <= 0 ? colors.success : colors.error) : colors.muted;
 
   const remove = () =>
-    Alert.alert("Delete listing", "Remove this listing?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("delete_listing_title"), t("delete_listing_msg"), [
+      { text: t("cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: t("delete"),
         style: "destructive",
         onPress: async () => {
           try { await api.deleteListing(l.listing_id); router.back(); } catch {}
@@ -95,13 +97,13 @@ export default function ListingDetail() {
 
           <View style={styles.priceCard}>
             <View>
-              <Text style={styles.priceLabel}>Asking price</Text>
+              <Text style={styles.priceLabel}>{t("li_asking_price")}</Text>
               <Text style={[styles.price, { fontFamily: typography.displayFamily }]}>
                 {format(l.price)}
               </Text>
               {marketPrice ? (
                 <Text style={styles.marketMeta}>
-                  Market: {format(marketPrice)}
+                  {t("ln_market")}: {format(marketPrice)}
                   {diff != null ? (
                     <Text style={{ color: diffColor, fontWeight: "700" }}>
                       {"  "}({formatPctSigned(diff)})
@@ -116,13 +118,13 @@ export default function ListingDetail() {
           </View>
 
           {l.quantity > 1 ? (
-            <MetaRow icon="layers-outline" label="Quantity" value={`${l.quantity} available`} />
+            <MetaRow icon="layers-outline" label={t("li_quantity")} value={`${l.quantity} ${t("li_available")}`} />
           ) : null}
           {l.shipping_note ? (
-            <MetaRow icon="cube-outline" label="Shipping" value={l.shipping_note} />
+            <MetaRow icon="cube-outline" label={t("li_shipping")} value={l.shipping_note} />
           ) : null}
           {l.description ? (
-            <MetaRow icon="document-text-outline" label="Description" value={l.description} />
+            <MetaRow icon="document-text-outline" label={t("li_description")} value={l.description} />
           ) : null}
 
           {safety && (
@@ -154,12 +156,12 @@ export default function ListingDetail() {
                   }
                 />
                 <Text style={styles.safetyTitle}>
-                  Safety check: {safety.verdict.toUpperCase()}
+                  {t("li_safety_check")}: {t(`li_verdict_${safety.verdict}`)}
                 </Text>
                 <Text style={styles.safetyScore}>{safety.score}/100</Text>
               </View>
               {safety.flags.length === 0 ? (
-                <Text style={styles.safetyClean}>No red flags detected. Listing looks legitimate.</Text>
+                <Text style={styles.safetyClean}>{t("li_no_flags")}</Text>
               ) : (
                 safety.flags.map((f: any, i: number) => (
                   <View key={i} style={styles.flag}>
@@ -193,9 +195,9 @@ export default function ListingDetail() {
               </View>
             )}
             <View style={{ flex: 1 }}>
-              <Text style={styles.sellerLabel}>Seller</Text>
+              <Text style={styles.sellerLabel}>{t("li_seller")}</Text>
               <Text style={styles.sellerName}>
-                {l.seller?.handle ? `@${l.seller.handle}` : l.seller?.name || "Trainer"}
+                {l.seller?.handle ? `@${l.seller.handle}` : l.seller?.name || t("trainer")}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -213,14 +215,14 @@ export default function ListingDetail() {
                 pathname: "/thread/[id]",
                 params: {
                   id: l.seller_id,
-                  seed: `Hi! Is this ${l.card?.name} still available for ${format(l.price)}?`,
+                  seed: `${t("li_seed_pre")} ${l.card?.name} ${t("li_seed_mid")} ${format(l.price)}?`,
                   listingId: l.listing_id,
                 },
               })
             }
           >
             <Ionicons name="chatbubbles" size={18} color={colors.onBrandPrimary} />
-            <Text style={styles.primaryBtnText}>Message seller</Text>
+            <Text style={styles.primaryBtnText}>{t("li_message_seller")}</Text>
           </TouchableOpacity>
         </SafeAreaView>
       ) : null}

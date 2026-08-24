@@ -14,9 +14,11 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { LoadingState, EmptyState } from "@/src/components/states";
+import { useT } from "@/src/i18n";
 
 export default function Wishlist() {
   const router = useRouter();
+  const { t } = useT();
   const [items, setItems] = useState<any[] | null>(null);
 
   const load = useCallback(async () => {
@@ -48,7 +50,7 @@ export default function Wishlist() {
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} testID="back-btn">
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.title}>Wishlist</Text>
+          <Text style={styles.title}>{t("wishlist_title")}</Text>
           <View style={{ width: 40 }} />
         </View>
       </SafeAreaView>
@@ -57,8 +59,8 @@ export default function Wishlist() {
       ) : items.length === 0 ? (
         <EmptyState
           icon="heart-outline"
-          title="No wishlist items"
-          subtitle="Tap the heart on any card to add it here."
+          title={t("wishlist_empty")}
+          subtitle={t("wishlist_empty_sub")}
         />
       ) : (
         <FlatList

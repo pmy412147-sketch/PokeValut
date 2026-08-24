@@ -17,6 +17,7 @@ import { useRouter } from "expo-router";
 
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
+import { useT } from "@/src/i18n";
 
 type Leg = {
   card_id: string;
@@ -28,6 +29,7 @@ type Leg = {
 
 export default function NewTrade() {
   const router = useRouter();
+  const { t } = useT();
   const insets = useSafeAreaInsets();
   const [counterparty, setCounterparty] = useState("");
   const [note, setNote] = useState("");
@@ -43,13 +45,13 @@ export default function NewTrade() {
       setSuggestions([]);
       return;
     }
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api
         .searchCards(query, undefined)
         .then((r) => setSuggestions(r.cards.slice(0, 8)))
         .catch(() => setSuggestions([]));
     }, 300);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [query, searchTarget]);
 
   const addLeg = async (target: "given" | "received", card: any) => {
@@ -83,7 +85,7 @@ export default function NewTrade() {
 
   const save = async () => {
     if (!counterparty.trim()) {
-      Alert.alert("Missing", "Enter the other party's name");
+      Alert.alert(t("ln_missing"), t("tn_enter_name"));
       return;
     }
     setSaving(true);
@@ -96,7 +98,7 @@ export default function NewTrade() {
       });
       router.back();
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Failed to save");
+      Alert.alert(t("error"), e?.message || t("ep_save_fail"));
     } finally {
       setSaving(false);
     }
@@ -113,7 +115,7 @@ export default function NewTrade() {
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} testID="back-btn">
             <Ionicons name="close" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.title}>New trade</Text>
+          <Text style={styles.title}>{t("tn_title")}</Text>
           <View style={{ width: 40 }} />
         </View>
       </SafeAreaView>
@@ -126,15 +128,15 @@ export default function NewTrade() {
           keyboardShouldPersistTaps="handled"
         >
           <Field
-            label="With who?"
+            label={t("tn_with_who")}
             value={counterparty}
             onChangeText={setCounterparty}
-            placeholder="e.g. Peter, Cardmarket seller…"
+            placeholder={t("tn_with_who_ph")}
             testID="counterparty-input"
           />
 
           <LegSection
-            title="Cards you gave"
+            title={t("tn_cards_gave")}
             legs={given}
             onSearch={() => setSearchTarget("given")}
             onRemove={(i) => removeLeg("given", i)}
@@ -142,7 +144,7 @@ export default function NewTrade() {
             total={givenTotal}
           />
           <LegSection
-            title="Cards you received"
+            title={t("tn_cards_received")}
             legs={received}
             onSearch={() => setSearchTarget("received")}
             onRemove={(i) => removeLeg("received", i)}
@@ -151,17 +153,17 @@ export default function NewTrade() {
           />
 
           <View style={styles.netCard}>
-            <Text style={styles.netLabel}>Net for you</Text>
+            <Text style={styles.netLabel}>{t("tn_net_for_you")}</Text>
             <Text style={[styles.netValue, { color: net >= 0 ? colors.success : colors.error }]}>
               {net >= 0 ? "+" : ""}€{net.toFixed(2)}
             </Text>
           </View>
 
           <Field
-            label="Note (optional)"
+            label={t("tn_note")}
             value={note}
             onChangeText={setNote}
-            placeholder="e.g. Split a booster box"
+            placeholder={t("tn_note_ph")}
             testID="note-input"
             multiline
           />
@@ -174,7 +176,7 @@ export default function NewTrade() {
                   autoFocus
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Search Pokémon card…"
+                  placeholder={t("ph_search_card")}
                   placeholderTextColor={colors.muted}
                   style={{ flex: 1, color: colors.onSurface }}
                 />
@@ -209,7 +211,7 @@ export default function NewTrade() {
           onPress={save}
           disabled={saving}
         >
-          <Text style={styles.saveBtnText}>{saving ? "Saving…" : "Save trade"}</Text>
+          <Text style={styles.saveBtnText}>{saving ? t("tn_saving") : t("tn_save")}</Text>
         </TouchableOpacity>
       </SafeAreaView>
     </View>
@@ -247,6 +249,7 @@ function LegSection({
   onUpdate: (i: number, p: Partial<Leg>) => void;
   total: number;
 }) {
+  const { t } = useT();
   return (
     <View>
       <View style={styles.legHeader}>
@@ -268,7 +271,7 @@ function LegSection({
                 onChangeText={(v) => onUpdate(i, { quantity: parseInt(v || "1", 10) || 1 })}
                 keyboardType="number-pad"
                 style={styles.smallInput}
-                placeholder="qty"
+                placeholder={t("tn_qty")}
                 placeholderTextColor={colors.muted}
               />
               <TextInput
@@ -276,7 +279,7 @@ function LegSection({
                 onChangeText={(v) => onUpdate(i, { value: parseFloat(v || "0") || 0 })}
                 keyboardType="decimal-pad"
                 style={[styles.smallInput, { flex: 1 }]}
-                placeholder="€ each"
+                placeholder={t("tn_each")}
                 placeholderTextColor={colors.muted}
               />
             </View>
@@ -288,7 +291,7 @@ function LegSection({
       ))}
       <TouchableOpacity style={styles.addLegBtn} onPress={onSearch}>
         <Ionicons name="add" size={16} color={colors.brand} />
-        <Text style={styles.addLegText}>Add card</Text>
+        <Text style={styles.addLegText}>{t("tn_add_card")}</Text>
       </TouchableOpacity>
     </View>
   );

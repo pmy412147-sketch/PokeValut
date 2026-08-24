@@ -16,9 +16,11 @@ import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { LoadingState, EmptyState } from "@/src/components/states";
+import { useT } from "@/src/i18n";
 
 export default function MyListings() {
   const router = useRouter();
+  const { t } = useT();
   const { format } = useCurrency();
   const [items, setItems] = useState<any[] | null>(null);
 
@@ -32,9 +34,9 @@ export default function MyListings() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const remove = (id: string) =>
-    Alert.alert("Delete listing", "Remove this listing?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: async () => {
+    Alert.alert(t("delete_listing_title"), t("delete_listing_msg"), [
+      { text: t("cancel"), style: "cancel" },
+      { text: t("delete"), style: "destructive", onPress: async () => {
         try { await api.deleteListing(id); load(); } catch {}
       }},
     ]);
@@ -46,7 +48,7 @@ export default function MyListings() {
           <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} testID="back-btn">
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.title}>My listings</Text>
+          <Text style={styles.title}>{t("my_listings_title")}</Text>
           <TouchableOpacity onPress={() => router.push("/listing/new")} style={styles.addBtn} testID="new-listing">
             <Ionicons name="add" size={22} color={colors.onBrandPrimary} />
           </TouchableOpacity>
@@ -57,12 +59,12 @@ export default function MyListings() {
       ) : items.length === 0 ? (
         <EmptyState
           icon="storefront-outline"
-          title="Nothing listed yet"
-          subtitle="Sell duplicates or cards you don't want. Buyers can DM to negotiate."
+          title={t("my_listings_empty")}
+          subtitle={t("my_listings_empty_sub")}
         >
           <TouchableOpacity style={styles.cta} onPress={() => router.push("/listing/new")}>
             <Ionicons name="add-circle" size={18} color={colors.onBrandPrimary} />
-            <Text style={styles.ctaText}>List a card</Text>
+            <Text style={styles.ctaText}>{t("list_a_card")}</Text>
           </TouchableOpacity>
         </EmptyState>
       ) : (

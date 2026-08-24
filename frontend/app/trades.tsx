@@ -15,9 +15,11 @@ import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { LoadingState, EmptyState } from "@/src/components/states";
+import { useT } from "@/src/i18n";
 
 export default function Trades() {
   const router = useRouter();
+  const { t } = useT();
   const { format } = useCurrency();
   const [items, setItems] = useState<any[] | null>(null);
 
@@ -37,10 +39,10 @@ export default function Trades() {
   );
 
   const remove = (id: string) =>
-    Alert.alert("Delete trade", "Remove this trade record?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("delete_trade_title"), t("delete_trade_msg"), [
+      { text: t("cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: t("delete"),
         style: "destructive",
         onPress: async () => {
           try {
@@ -60,7 +62,7 @@ export default function Trades() {
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} testID="back-btn">
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.title}>Trades</Text>
+          <Text style={styles.title}>{t("trades_title")}</Text>
           <TouchableOpacity
             testID="new-trade-btn"
             style={styles.addBtn}
@@ -71,7 +73,7 @@ export default function Trades() {
         </View>
         {items && items.length > 0 ? (
           <View style={styles.summary}>
-            <Text style={styles.summaryLabel}>Net trade P&amp;L</Text>
+            <Text style={styles.summaryLabel}>{t("trades_net_pl")}</Text>
             <Text
               style={[
                 styles.summaryValue,
@@ -89,8 +91,8 @@ export default function Trades() {
       ) : items.length === 0 ? (
         <EmptyState
           icon="swap-horizontal-outline"
-          title="No trades logged yet"
-          subtitle="Track every trade so you can see your net gain over time."
+          title={t("trades_empty")}
+          subtitle={t("trades_empty_sub")}
         >
           <TouchableOpacity
             testID="empty-new-trade"
@@ -98,7 +100,7 @@ export default function Trades() {
             onPress={() => router.push("/trade/new")}
           >
             <Ionicons name="add-circle" size={16} color={colors.onBrandPrimary} />
-            <Text style={styles.emptyCtaText}>Log a trade</Text>
+            <Text style={styles.emptyCtaText}>{t("trades_log")}</Text>
           </TouchableOpacity>
         </EmptyState>
       ) : (
@@ -127,16 +129,16 @@ export default function Trades() {
               </View>
               <View style={styles.legRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.legLabel}>You gave</Text>
+                  <Text style={styles.legLabel}>{t("trades_you_gave")}</Text>
                   <Text style={styles.legValue}>
-                    {item.given?.length || 0} cards · {format(item.given_value)}
+                    {item.given?.length || 0} {t("trades_cards")} · {format(item.given_value)}
                   </Text>
                 </View>
                 <Ionicons name="arrow-forward" size={16} color={colors.muted} />
                 <View style={{ flex: 1, alignItems: "flex-end" }}>
-                  <Text style={styles.legLabel}>You got</Text>
+                  <Text style={styles.legLabel}>{t("trades_you_got")}</Text>
                   <Text style={styles.legValue}>
-                    {item.received?.length || 0} cards · {format(item.received_value)}
+                    {item.received?.length || 0} {t("trades_cards")} · {format(item.received_value)}
                   </Text>
                 </View>
               </View>
@@ -147,7 +149,7 @@ export default function Trades() {
                 style={styles.delBtn}
               >
                 <Ionicons name="trash-outline" size={14} color={colors.error} />
-                <Text style={{ color: colors.error, fontSize: 12, fontWeight: "600" }}>Delete</Text>
+                <Text style={{ color: colors.error, fontSize: 12, fontWeight: "600" }}>{t("delete")}</Text>
               </TouchableOpacity>
             </View>
           )}

@@ -18,6 +18,7 @@ import { type as typography } from "@/src/theme/type";
 import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { useAuth } from "@/src/context/AuthContext";
+import { useT } from "@/src/i18n";
 
 export default function UserProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,6 +26,7 @@ export default function UserProfile() {
   const insets = useSafeAreaInsets();
   const { format } = useCurrency();
   const { user: me } = useAuth();
+  const { t } = useT();
 
   const [u, setU] = useState<any | null>(null);
   const [listings, setListings] = useState<any[]>([]);
@@ -76,7 +78,7 @@ export default function UserProfile() {
           <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} testID="back-btn">
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{u.handle ? `@${u.handle}` : "Profile"}</Text>
+          <Text style={styles.headerTitle}>{u.handle ? `@${u.handle}` : t("profile_title")}</Text>
           <View style={{ width: 40 }} />
         </View>
       </SafeAreaView>
@@ -94,10 +96,10 @@ export default function UserProfile() {
           {u.bio ? <Text style={styles.bio}>{u.bio}</Text> : null}
 
           <View style={styles.statsRow}>
-            <Stat label="Followers" value={u.followers ?? 0} />
-            <Stat label="Following" value={u.following ?? 0} />
-            <Stat label="Listings" value={u.listings_count ?? 0} />
-            <Stat label="Portfolio" value={u.portfolio_count ?? 0} />
+            <Stat label={t("stat_followers")} value={u.followers ?? 0} />
+            <Stat label={t("stat_following")} value={u.following ?? 0} />
+            <Stat label={t("stat_listings")} value={u.listings_count ?? 0} />
+            <Stat label={t("stat_portfolio")} value={u.portfolio_count ?? 0} />
           </View>
 
           {!isMe ? (
@@ -113,7 +115,7 @@ export default function UserProfile() {
                   color={following ? colors.onSurface : colors.onBrandPrimary}
                 />
                 <Text style={{ color: following ? colors.onSurface : colors.onBrandPrimary, fontWeight: "700" }}>
-                  {following ? "Following" : "Follow"}
+                  {following ? t("follow_following") : t("follow_btn")}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -122,7 +124,7 @@ export default function UserProfile() {
                 onPress={() => router.push({ pathname: "/thread/[id]", params: { id: u.user_id } })}
               >
                 <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.onSurface} />
-                <Text style={{ color: colors.onSurface, fontWeight: "700" }}>Message</Text>
+                <Text style={{ color: colors.onSurface, fontWeight: "700" }}>{t("user_message")}</Text>
               </TouchableOpacity>
             </View>
           ) : null}
@@ -130,7 +132,7 @@ export default function UserProfile() {
 
         {u.pinned?.length ? (
           <View>
-            <Text style={styles.sectionLabel}>Featured cards</Text>
+            <Text style={styles.sectionLabel}>{t("ep_featured")}</Text>
             <View style={styles.pinnedRow}>
               {u.pinned.map((p: any) => (
                 <TouchableOpacity
@@ -152,9 +154,9 @@ export default function UserProfile() {
         ) : null}
 
         <View>
-          <Text style={styles.sectionLabel}>Listings for sale · {listings.length}</Text>
+          <Text style={styles.sectionLabel}>{t("user_listings_for_sale")} · {listings.length}</Text>
           {listings.length === 0 ? (
-            <Text style={styles.emptyText}>Nothing listed right now.</Text>
+            <Text style={styles.emptyText}>{t("user_nothing_listed")}</Text>
           ) : (
             listings.map((l: any) => (
               <TouchableOpacity

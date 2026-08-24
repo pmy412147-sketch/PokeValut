@@ -18,10 +18,12 @@ import { type as typography } from "@/src/theme/type";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { OwnedBadge } from "@/src/components/OwnedBadge";
 import * as api from "@/src/api/client";
+import { useT } from "@/src/i18n";
 
 export default function SetShoppingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { t } = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { format } = useCurrency();
   const [loading, setLoading] = useState(true);
@@ -50,7 +52,7 @@ export default function SetShoppingScreen() {
             <Ionicons name="chevron-back" size={24} color={colors.onSurface} />
           </TouchableOpacity>
           <Text style={[styles.title, { fontFamily: typography.displayFamily }]} numberOfLines={1}>
-            {data?.set?.name || "Shopping list"}
+            {data?.set?.name || t("ssl_title")}
           </Text>
           <View style={{ width: 24 }} />
         </View>
@@ -64,7 +66,7 @@ export default function SetShoppingScreen() {
         <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: 60 + insets.bottom }}>
           {data && (
             <View style={styles.summary}>
-              <Text style={styles.summaryLabel}>{mode === "missing" ? "Missing" : mode === "owned" ? "Owned" : "Total"}</Text>
+              <Text style={styles.summaryLabel}>{mode === "missing" ? t("ssl_missing") : mode === "owned" ? t("ssl_owned") : t("ssl_total")}</Text>
               <Text style={styles.summaryValue}>
                 {mode === "owned"
                   ? `${data.owned_count} / ${data.set?.total}`
@@ -74,10 +76,10 @@ export default function SetShoppingScreen() {
               </Text>
               <Text style={styles.summarySub}>
                 {mode === "missing"
-                  ? `Estimated to complete: ${format(data.estimated_cost)}`
+                  ? `${t("ssl_est_complete")}: ${format(data.estimated_cost)}`
                   : mode === "owned"
-                  ? `${data.owned_count} card${data.owned_count === 1 ? "" : "s"} in your collection`
-                  : `${data.owned_count} owned · ${data.missing_count} missing`}
+                  ? `${data.owned_count} ${t("trades_cards")} ${t("ssl_in_collection")}`
+                  : `${data.owned_count} ${t("ssl_owned_l")} · ${data.missing_count} ${t("ssl_missing_l")}`}
               </Text>
             </View>
           )}
@@ -94,7 +96,7 @@ export default function SetShoppingScreen() {
                 testID={`sl-mode-${m}`}
               >
                 <Text style={[styles.chipText, mode === m && styles.chipTextActive]}>
-                  {m === "missing" ? "Missing" : m === "owned" ? "Owned" : "All"}
+                  {m === "missing" ? t("ssl_missing") : m === "owned" ? t("ssl_owned") : t("filter_all")}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -108,12 +110,12 @@ export default function SetShoppingScreen() {
                 color={mode === "missing" ? colors.success : colors.muted}
               />
               <Text style={styles.emptyTitle}>
-                {mode === "missing" ? "Set complete!" : mode === "owned" ? "None owned yet" : "Empty"}
+                {mode === "missing" ? t("ssl_complete") : mode === "owned" ? t("ssl_none_owned") : t("ssl_empty")}
               </Text>
               <Text style={styles.emptySub}>
                 {mode === "missing"
-                  ? "You already own every card in this set. 🎉"
-                  : "Add cards to your collection to see them here."}
+                  ? t("ssl_complete_sub")
+                  : t("ssl_empty_sub")}
               </Text>
             </View>
           ) : (
@@ -143,7 +145,7 @@ export default function SetShoppingScreen() {
                     <View style={styles.tag}>
                       <Ionicons name="storefront" size={10} color={colors.brand} />
                       <Text style={styles.tagText}>
-                        In-app: {format(c.cheapest_listing.price)}
+                        {t("ssl_in_app")}: {format(c.cheapest_listing.price)}
                       </Text>
                     </View>
                   )}
@@ -155,7 +157,7 @@ export default function SetShoppingScreen() {
                       onPress={() => Linking.openURL(c.buy_links.cardmarket)}
                       hitSlop={6}
                     >
-                      <Text style={styles.buyLink}>Buy →</Text>
+                      <Text style={styles.buyLink}>{t("ssl_buy")}</Text>
                     </TouchableOpacity>
                   )}
                 </View>

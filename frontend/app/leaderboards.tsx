@@ -18,10 +18,12 @@ import { type as typography } from "@/src/theme/type";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import * as api from "@/src/api/client";
 import { formatPctSigned } from "@/src/utils/format";
+import { useT } from "@/src/i18n";
 
 export default function LeaderboardsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { t } = useT();
   const { format } = useCurrency();
   const [tab, setTab] = useState<"value" | "gainers">("value");
   const [loading, setLoading] = useState(true);
@@ -56,7 +58,7 @@ export default function LeaderboardsScreen() {
             <Ionicons name="chevron-back" size={24} color={colors.onSurface} />
           </TouchableOpacity>
           <Text style={[styles.title, { fontFamily: typography.displayFamily }]}>
-            Leaderboards
+            {t("lb_title")}
           </Text>
           <View style={{ width: 24 }} />
         </View>
@@ -69,7 +71,7 @@ export default function LeaderboardsScreen() {
               testID={`lb-tab-${k}`}
             >
               <Text style={[styles.tabText, tab === k && styles.tabTextActive]}>
-                {k === "value" ? "Top Value" : "Top Gainers (7d)"}
+                {k === "value" ? t("lb_top_value") : t("lb_top_gainers")}
               </Text>
             </TouchableOpacity>
           ))}
@@ -88,8 +90,8 @@ export default function LeaderboardsScreen() {
           {(!list || list.length === 0) && (
             <View style={styles.empty}>
               <Ionicons name="trophy-outline" size={48} color={colors.muted} />
-              <Text style={styles.emptyTitle}>No rankings yet</Text>
-              <Text style={styles.emptySub}>Leaderboards build over time as users add cards.</Text>
+              <Text style={styles.emptyTitle}>{t("lb_empty")}</Text>
+              <Text style={styles.emptySub}>{t("lb_empty_sub")}</Text>
             </View>
           )}
           {list?.map((row: any, i: number) => (
@@ -114,7 +116,7 @@ export default function LeaderboardsScreen() {
                   {row.handle ? `@${row.handle}` : row.name}
                 </Text>
                 <Text style={styles.sub} numberOfLines={1}>
-                  {row.cards} cards · {format(row.value)}
+                  {row.cards} {t("trades_cards")} · {format(row.value)}
                 </Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>

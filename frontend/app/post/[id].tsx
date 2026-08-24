@@ -19,10 +19,12 @@ import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { PostCard } from "@/src/components/PostCard";
 import { useAuth } from "@/src/context/AuthContext";
+import { useT } from "@/src/i18n";
 
 export default function PostDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { t } = useT();
   const insets = useSafeAreaInsets();
   const { user: me } = useAuth();
 
@@ -78,7 +80,7 @@ export default function PostDetail() {
           <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} testID="back-btn">
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
-          <Text style={styles.title}>Post</Text>
+          <Text style={styles.title}>{t("post")}</Text>
           <View style={{ width: 40 }} />
         </View>
       </SafeAreaView>
@@ -90,9 +92,9 @@ export default function PostDetail() {
           contentContainerStyle={{ padding: spacing.xl, gap: spacing.md, paddingBottom: 20 + insets.bottom }}
         >
           <PostCard post={post} onChange={load} />
-          <Text style={styles.sectionLabel}>Comments · {post.comment_count || 0}</Text>
+          <Text style={styles.sectionLabel}>{t("comments")} · {post.comment_count || 0}</Text>
           {comments.length === 0 ? (
-            <Text style={styles.empty}>No comments yet — be the first.</Text>
+            <Text style={styles.empty}>{t("no_comments")}</Text>
           ) : (
             comments.map((c) => (
               <View style={styles.comment} key={c.comment_id} testID={`comment-${c.comment_id}`}>
@@ -105,7 +107,7 @@ export default function PostDetail() {
                 )}
                 <View style={{ flex: 1 }}>
                   <Text style={styles.commentAuthor}>
-                    {c.author?.handle ? `@${c.author.handle}` : c.author?.name || "Trainer"}
+                    {c.author?.handle ? `@${c.author.handle}` : c.author?.name || t("trainer")}
                   </Text>
                   <Text style={styles.commentText}>{c.text}</Text>
                 </View>
@@ -126,7 +128,7 @@ export default function PostDetail() {
             testID="comment-input"
             value={text}
             onChangeText={setText}
-            placeholder="Write a comment…"
+            placeholder={t("write_comment")}
             placeholderTextColor={colors.muted}
             style={styles.input}
             multiline

@@ -17,9 +17,11 @@ import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { formatPct } from "@/src/utils/format";
 import { LoadingState, EmptyState } from "@/src/components/states";
+import { useT } from "@/src/i18n";
 
 export default function Deals() {
   const router = useRouter();
+  const { t } = useT();
   const { format } = useCurrency();
   const [items, setItems] = useState<any[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -48,18 +50,18 @@ export default function Deals() {
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Deals</Text>
-            <Text style={styles.subtitle}>Cards currently trading below their trend price.</Text>
+            <Text style={styles.title}>{t("deals_title")}</Text>
+            <Text style={styles.subtitle}>{t("deals_subtitle")}</Text>
           </View>
         </View>
       </SafeAreaView>
       {items === null ? (
-        <LoadingState label="Scanning the market…" />
+        <LoadingState label={t("deals_loading")} />
       ) : items.length === 0 ? (
         <EmptyState
           icon="pricetags-outline"
-          title="No deals right now"
-          subtitle="Everything looks priced fairly. Try again later."
+          title={t("deals_empty")}
+          subtitle={t("deals_empty_sub")}
         />
       ) : (
         <FlatList
@@ -98,7 +100,7 @@ export default function Deals() {
                 </Text>
                 <View style={styles.priceRow}>
                   <Text style={styles.current}>{format(item.current)}</Text>
-                  <Text style={styles.trend}>trend {format(item.trend)}</Text>
+                  <Text style={styles.trend}>{t("deals_trend")} {format(item.trend)}</Text>
                 </View>
               </View>
               <View style={styles.discountPill}>
