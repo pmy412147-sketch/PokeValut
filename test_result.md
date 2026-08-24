@@ -220,10 +220,22 @@ frontend:
     priority: "high"
     needs_retesting: true
 
+  - task: "i18n: translate remaining hardcoded strings (profile, home, collection, search)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/i18n/translations.ts, /app/frontend/app/(tabs)/profile.tsx, home.tsx, collection.tsx, search.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "User request: not all screens fully translated. Audited all 34 screens. Added 50 new translation keys per language (en/sk/cs now 397 keys each, full parity verified, no missing keys). Wired previously-hardcoded UI strings to t(): profile.tsx (all menu row titles/subtitles, push/loading/preparing states, PDF export alerts + PDF document labels via new labels param, Trainer fallback), home.tsx (chart/movers hints, Cards, Cost basis, quick buttons Sealed/Ranks/Badges/Bulk, CARD OF THE DAY), collection.tsx (Remove card alert + buttons), search.tsx (set filter 'All', owned/missing filter labels). Lint clean. NOTE: backend-provided content (premium features list, sealed 'kind' strings) remain server-language; not part of this pass."
+
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 9
+  test_sequence: 10
   run_ui: false
 
 test_plan:
