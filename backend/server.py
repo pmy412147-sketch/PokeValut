@@ -23,9 +23,12 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
 import stripe
+import secrets
 from io import BytesIO
 from PIL import Image as PILImage
 import imagehash
+from google.oauth2 import id_token as google_id_token
+from google.auth.transport import requests as google_requests
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
@@ -42,6 +45,12 @@ db = mongo_client[DB_NAME]
 # --- Keys ---
 EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
 EMERGENT_PUSH_KEY = os.environ.get("EMERGENT_PUSH_KEY", "placeholder")
+
+# Google OAuth (own login)
+GOOGLE_WEB_CLIENT_ID = os.environ.get("GOOGLE_WEB_CLIENT_ID", "")
+GOOGLE_ANDROID_CLIENT_ID = os.environ.get("GOOGLE_ANDROID_CLIENT_ID", "")
+GOOGLE_IOS_CLIENT_ID = os.environ.get("GOOGLE_IOS_CLIENT_ID", "")
+SESSION_TTL_DAYS = int(os.environ.get("SESSION_TTL_DAYS", "30"))
 
 # Stripe (Premium)
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "sk_test_emergent")
@@ -125,6 +134,10 @@ api = APIRouter(prefix="/api")
 # ==========================
 class SessionExchangeBody(BaseModel):
     session_id: str
+
+
+class GoogleLoginBody(BaseModel):
+    id_token: str
 
 
 class RegisterPushBody(BaseModel):
@@ -284,6 +297,82 @@ async def auth_session(body: SessionExchangeBody):
             "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
         }
     )
+
+    user_out = {"user_id": user_id, "email": email, "name": name, "picture": picture}
+    return {"session_token": session_token, "user": user_out}
+
+
+@api.post("/auth/google")
+async def auth_google(body: GoogleLoginBody):
+    """Verify a Google ID token (own Google OAuth) and issue our own session_token."""
+    if not GOOGLE_WEB_CLIENT_ID:
+        raise HTTPException(status_code=503, detail="Google login not configured")
+
+    # Accept tokens whose audience is any of our own client IDs.
+    allowed_aud = {c for c in [GOOGLE_WEB_CLIENT_ID, GOOGLE_ANDROID_CLIENT_ID, GOOGLE_IOS_CLIENT_ID] if c}
+    try:
+        # google-auth verifies JWKS signature, expiry and issuer. We validate aud ourselves
+        # against the allow-list below to support web + native client IDs.
+        claims = google_id_token.verify_oauth2_token(
+            body.id_token,
+            google_requests.Request(),
+            audience=None,
+            clock_skew_in_seconds=30,
+        )
+    except ValueError as e:
+        logger.warning(f"Google token verify failed: {e}")
+        raise HTTPException(status_code=401, detail="Invalid Google ID token")
+
+    if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        raise HTTPException(status_code=401, detail="Invalid issuer")
+    if claims.get("aud") not in allowed_aud:
+        logger.warning(f"Google token aud mismatch: {claims.get('aud')}")
+        raise HTTPException(status_code=401, detail="Invalid audience")
+    if claims.get("email_verified") not in (True, "true"):
+        raise HTTPException(status_code=403, detail="Google email is not verified")
+
+    google_sub = claims["sub"]
+    email = claims.get("email")
+    name = claims.get("name")
+    picture = claims.get("picture")
+    now = datetime.now(timezone.utc)
+
+    # Prefer match by stable google_sub, then fall back to email (existing accounts).
+    existing = await db.users.find_one({"google_sub": google_sub}, {"_id": 0})
+    if not existing and email:
+        existing = await db.users.find_one({"email": email}, {"_id": 0})
+
+    if existing:
+        user_id = existing["user_id"]
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$set": {
+                "google_sub": google_sub,
+                "email": email,
+                "name": name,
+                "picture": picture,
+                "last_login": now,
+            }},
+        )
+    else:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        await db.users.insert_one({
+            "user_id": user_id,
+            "google_sub": google_sub,
+            "email": email,
+            "name": name,
+            "picture": picture,
+            "created_at": now,
+            "last_login": now,
+        })
+
+    session_token = secrets.token_urlsafe(32)
+    await db.user_sessions.insert_one({
+        "session_token": session_token,
+        "user_id": user_id,
+        "created_at": now,
+        "expires_at": now + timedelta(days=SESSION_TTL_DAYS),
+    })
 
     user_out = {"user_id": user_id, "email": email, "name": name, "picture": picture}
     return {"session_token": session_token, "user": user_out}

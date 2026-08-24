@@ -43,6 +43,12 @@ export const exchangeSession = (session_id: string) =>
     body: JSON.stringify({ session_id }),
     auth: false,
   });
+export const googleLogin = (id_token: string) =>
+  req<{ session_token: string; user: any }>("/api/auth/google", {
+    method: "POST",
+    body: JSON.stringify({ id_token }),
+    auth: false,
+  });
 export const me = () => req("/api/auth/me");
 export const logout = () => req("/api/auth/logout", { method: "POST" });
 
