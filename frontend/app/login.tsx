@@ -3,11 +3,8 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   Image,
-  ActivityIndicator,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -16,28 +13,19 @@ import { colors, spacing } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import { useAuth } from "@/src/context/AuthContext";
 import { useT } from "@/src/i18n";
+import GoogleSignInButton from "@/src/components/GoogleSignInButton";
 
 const HERO_IMG =
   "https://images.pexels.com/photos/37743087/pexels-photo-37743087.png?auto=compress&cs=tinysrgb&dpr=2&h=1200&w=800";
 
 export default function Login() {
-  const { signIn, loading, user } = useAuth();
+  const { user } = useAuth();
   const { t } = useT();
   const router = useRouter();
-  const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
     if (user) router.replace("/(tabs)/home");
   }, [user, router]);
-
-  const handleSignIn = async () => {
-    setBusy(true);
-    try {
-      await signIn();
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <View style={styles.container} testID="login-screen">
@@ -63,22 +51,7 @@ export default function Login() {
           </Text>
         </View>
 
-        <TouchableOpacity
-          testID="google-signin-button"
-          style={styles.googleBtn}
-          onPress={handleSignIn}
-          disabled={busy || loading}
-          activeOpacity={0.9}
-        >
-          {busy ? (
-            <ActivityIndicator color={colors.onBrandPrimary} />
-          ) : (
-            <>
-              <Ionicons name="logo-google" size={20} color={colors.onBrandPrimary} />
-              <Text style={styles.googleBtnText}>{t("login_google")}</Text>
-            </>
-          )}
-        </TouchableOpacity>
+        <GoogleSignInButton />
 
         <Text style={styles.terms}>
           {t("login_terms")}

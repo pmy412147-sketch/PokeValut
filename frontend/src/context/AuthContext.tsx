@@ -25,6 +25,8 @@ type Ctx = {
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
+  // Web (GIS) path: exchange a Google ID token for our session.
+  handleGoogleCredential: (idToken: string) => Promise<void>;
 };
 
 const AuthContext = createContext<Ctx>({
@@ -33,6 +35,7 @@ const AuthContext = createContext<Ctx>({
   signIn: async () => {},
   signOut: async () => {},
   refresh: async () => {},
+  handleGoogleCredential: async () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -109,7 +112,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, signOut, refresh }}>
+    <AuthContext.Provider
+      value={{ user, loading, signIn, signOut, refresh, handleGoogleCredential: finishLogin }}
+    >
       {children}
     </AuthContext.Provider>
   );
