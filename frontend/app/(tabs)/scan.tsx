@@ -26,6 +26,8 @@ type ScanResult = {
   recognition: any;
   matches: any[];
   best_match: any | null;
+  db_unavailable?: boolean;
+  message?: string;
 };
 
 export default function Scan() {
@@ -311,9 +313,11 @@ function ResultView({ result, onDismiss }: { result: ScanResult; onDismiss: () =
   if (!best) {
     return (
       <View style={styles.resultCard}>
-        <Text style={styles.resultTitle}>{t("not_matched_title")}</Text>
+        <Text style={styles.resultTitle}>
+          {result.db_unavailable ? t("scan_db_unavailable_title") : t("not_matched_title")}
+        </Text>
         <Text style={styles.resultSub}>
-          {t("not_matched_sub")}
+          {result.db_unavailable ? t("scan_db_unavailable_sub") : t("not_matched_sub")}
         </Text>
         <TouchableOpacity onPress={onDismiss} style={styles.dismissBtn}>
           <Text style={{ color: colors.onSurface, fontWeight: "600" }}>{t("try_again")}</Text>

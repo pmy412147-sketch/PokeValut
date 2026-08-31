@@ -88,7 +88,24 @@ SPAM_POST_PER_5MIN = int(os.environ.get("SPAM_POST_PER_5MIN", "10"))
 SPAM_COMMENT_PER_5MIN = int(os.environ.get("SPAM_COMMENT_PER_5MIN", "30"))
 
 # --- HTTP clients ---
-tcgdex_client = httpx.AsyncClient(base_url="https://api.tcgdex.net/v2/en", timeout=15.0)
+# Fail fast on connect so the app degrades gracefully during a TCGdex outage
+# instead of hanging ~15s per request.
+tcgdex_client = httpx.AsyncClient(
+    base_url="https://api.tcgdex.net/v2/en",
+    timeout=httpx.Timeout(12.0, connect=4.0),
+)
+# Connectivity errors that mean "TCGdex is unreachable/down" (as opposed to a 4xx).
+TCGDEX_CONN_ERRORS = (
+    httpx.ConnectTimeout,
+    httpx.ConnectError,
+    httpx.ReadTimeout,
+    httpx.PoolTimeout,
+    httpx.RemoteProtocolError,
+)
+TCGDEX_DOWN_MSG = (
+    "The Pokémon card database (TCGdex) is temporarily unavailable. "
+    "Please try again in a little while."
+)
 push_client = httpx.AsyncClient(
     base_url=PUSH_BASE_URL, headers={"X-Push-Key": EMERGENT_PUSH_KEY}, timeout=10.0
 )
@@ -632,9 +649,12 @@ async def _backfill_price_history(card_id: str, card: dict) -> None:
 
 @api.get("/sets")
 async def list_sets():
-    r = await tcgdex_client.get("/sets")
+    try:
+        r = await _tcgdex_get_with_retry("/sets", retries=2)
+    except TCGDEX_CONN_ERRORS:
+        raise HTTPException(status_code=503, detail=TCGDEX_DOWN_MSG)
     if r.status_code != 200:
-        raise HTTPException(status_code=502, detail="TCGdex unavailable")
+        raise HTTPException(status_code=503, detail=TCGDEX_DOWN_MSG)
     sets = r.json()
     # Sort by release date desc when present
     sets.sort(key=lambda s: (s.get("releaseDate") or ""), reverse=True)
@@ -664,9 +684,13 @@ async def search_cards(q: Optional[str] = None, set_id: Optional[str] = None, ra
     if rarity:
         params["rarity"] = rarity
 
-    r = await tcgdex_client.get("/cards", params=params)
+    try:
+        r = await _tcgdex_get_with_retry("/cards", params=params, retries=2)
+    except TCGDEX_CONN_ERRORS:
+        # Degrade gracefully: empty result + flag so the search UI can show a notice
+        return {"cards": [], "count": 0, "db_unavailable": True, "message": TCGDEX_DOWN_MSG}
     if r.status_code != 200:
-        raise HTTPException(status_code=502, detail="TCGdex unavailable")
+        return {"cards": [], "count": 0, "db_unavailable": True, "message": TCGDEX_DOWN_MSG}
     cards = r.json()
     out = []
     for c in cards:
@@ -923,9 +947,21 @@ async def _identify_one(image_base64: str) -> dict:
     name = (parsed.get("name") or "").strip()
     matches: list = []
     if name:
-        r = await tcgdex_client.get(
-            "/cards", params={"name": f"like:{name}", "pagination:itemsPerPage": 60}
-        )
+        try:
+            r = await _tcgdex_get_with_retry(
+                "/cards", params={"name": f"like:{name}", "pagination:itemsPerPage": 60}, retries=2
+            )
+        except TCGDEX_CONN_ERRORS:
+            # Vision recognised the card, but the card DB is down: return a clear,
+            # non-crashing result the app can explain to the user.
+            return {
+                "recognition": parsed,
+                "matches": [],
+                "best_match": None,
+                "db_unavailable": True,
+                "message": TCGDEX_DOWN_MSG,
+                "cache_hit": False,
+            }
         if r.status_code == 200:
             raw = r.json()
             details_tasks = [_fetch_card(c["id"]) for c in raw[:30]]
