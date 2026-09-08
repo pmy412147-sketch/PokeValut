@@ -9,7 +9,7 @@ from datetime import datetime, timezone, timedelta
 from motor.motor_asyncio import AsyncIOMotorClient
 
 # Configuration
-BACKEND_URL = "https://google-auth-debug-11.preview.emergentagent.com"
+BACKEND_URL = "https://mobile-poke-app.preview.emergentagent.com"
 MONGO_URL = "mongodb://localhost:27017"
 DB_NAME = "pokevault"
 
