@@ -1,52 +1,32 @@
-# PokeVault - Product Requirements
+# PokeVault — PRD
 
-## Overview
-PokeVault is a native mobile app (Expo React Native) for Pokémon TCG collectors. Users can scan any Pokémon card with their camera, get an AI-powered identification with real market prices, save cards to a personal collection, track portfolio value over time, and get notified when prices move.
+## Original problem statement
+User's existing Expo/React Native app "PokeVault" (Pokémon card collection tracker) was on Expo SDK 54 and would not launch in Expo Go. Request: upgrade to Expo SDK 57 so Expo Go can launch it, keeping all features and design unchanged.
 
-## Core Features
-- **Sealed Product Tracking** — Curated catalog of 14 booster boxes, ETBs, bundles and packs. Add to personal sealed collection, track MSRP → current market with gain%.
-- **Set Shopping List** — For any set you don't complete, see missing cards sorted cheapest-first, with real Cardmarket/TCGplayer buy links and interior marketplace listings when available.
-- **Card of the Day** — Daily deterministic pick from your collection, shown on Home with price + 30-day change.
-- **Weekly Leaderboards** — Top collectors by portfolio value and top gainers over 7 days. Opt-out via profile.hide_from_leaderboard.
-- **PSA Population Estimator** — Heuristic PSA/BGS grade distribution + predicted post-grade values by grade.
-- **Listing Safety / Fake Detector** — Every marketplace listing gets a 0-100 risk score with named red-flag reasons (below-market, new seller, condition mismatch, no image).
-- **Live AR-style Scan Overlay** — After capture, a floating HUD chip appears over the camera preview with card name + price + confidence.
-- **Bulk Scan Mode in Camera** — Toggle bulk in scan tab, rapid-fire scans queue up, "Add N to collection" button finishes the session.
-- **Core Features** — AI Card Recognition (Gemini 3 Flash), Bulk Scan (12 images), real market prices with real product URLs, per-condition pricing, portfolio value + P&L, price history charts, price alerts + Emergent push, Google Auth, social feed / marketplace / trades / grading / QR share / deals, Achievements (18-badge catalog), CSV + PDF exports, i18n (EN/SK/CZ).
+## Architecture
+- Frontend: Expo (SDK 57, React Native 0.86), expo-router file-based routing, custom API client (`src/api/client.ts`), i18n, currency + owned contexts, Google auth (web via GIS, native via expo-auth-session).
+- Backend: FastAPI + Motor/MongoDB, TCGdex external card DB, emergentintegrations LLM (scan/grade), Stripe premium, APScheduler daily job, Emergent + Google auth.
+- DB: MongoDB `pokevault`.
 
-## Screens
-- `/login` — Sign-in with Google.
-- `/(tabs)/home` — Portfolio dashboard: total value, gain/loss, 7-day sparkline, top movers.
-- `/(tabs)/search` — Card catalog: text search + set filter chips, 2-col grid.
-- `/(tabs)/scan` — Full-screen camera with targeting reticle, capture button, gallery picker fallback, result bottom-sheet.
-- `/(tabs)/collection` — List of owned cards with per-item gain/loss, filter chips (All / Gainers / Losers), total portfolio value.
-- `/(tabs)/profile` — User info, push toggle, wishlist / alerts entry points, logout.
-- `/card/[id]` — Card detail: hero art with holo background, 5-way condition selector, price history chart, add-to-collection sticky CTA, wishlist heart, "notify me ±10%" alert button.
-- `/wishlist` — Wishlist manager.
-- `/alerts` — Price-alert manager.
+## User personas
+- Collectors tracking card portfolio value in real time.
+- Traders/sellers using the marketplace, trades, and social feed.
 
-## Design
-- Dark theme, obsidian surfaces, amber-gold (#F59E0B) accent to evoke holo foil.
-- System-serif display font, system sans for body.
-- Blurred glass tab bar with elevated center FAB for scan.
-- 5-tab bottom navigation (Home / Search / Scan / Collection / Profile).
+## Core requirements (static)
+- Scan/identify cards, track market value, collection & wishlist, sets completion, marketplace listings, trades, social posts/feed, messages, achievements, leaderboards, premium.
 
-## Data Sources
-- **TCGdex REST v2** (`https://api.tcgdex.net/v2/en`) — free, includes cardmarket + tcgplayer pricing.
-- **Emergent LLM key** — Gemini 3 Flash vision for card recognition.
-- **Emergent Auth** — Google OAuth.
-- **Emergent Push** — SuprSend relay for alert notifications.
+## Work done (dated)
+- 2026-09-11: Upgraded Expo SDK 54 → 57.
+  - `expo@57.0.22`, `react-native@0.86.3`, `react@19.2.3`, `react-native-reanimated@4.5.1`, `react-native-worklets@0.10.1`, all `expo-*` and RN companion libs realigned to SDK 57 via `expo install --fix`. Non-Expo libs (@gorhom/bottom-sheet, @react-oauth/google, react-native-qrcode-svg, date-fns, dayjs, react-native-dotenv) left unchanged.
+  - Reconstructed lost untracked `.env` files: backend (MONGO_URL, DB_NAME, EMERGENT_LLM_KEY, EMERGENT_PUSH_KEY=placeholder) and frontend (EXPO_PUBLIC_BACKEND_URL).
+  - Reinstalled missing backend python deps (apscheduler, imagehash, tzlocal).
+  - Minimal safety fix: `GoogleSignInButton.web.tsx` shows a "Google sign-in not configured" fallback instead of crashing when `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is absent (no behavior change when the key is present).
+  - Verified by testing_agent: app boots on SDK 57 with no red-screen; backend healthy; 15 authenticated + public endpoints pass (only external TCGdex flakes fail, not a regression).
 
-## Storage
-MongoDB collections:
-- `users`, `user_sessions`
-- `collection`, `wishlist`, `alerts`
-- `price_history` (per card, per day)
-- `push_devices`
+## Known gaps / backlog
+- P0: Google OAuth client IDs (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` / `_ANDROID_` / `_IOS_` and backend `GOOGLE_WEB_CLIENT_ID`...) and Stripe keys were in the lost `.env` and must be re-added by the user to restore Google login + premium checkout.
+- P2: External TCGdex reliability — add retry/cache around `/api/sets` and `/api/deals`.
+- P2: Migrate deprecated RN style props (`shadow*` → `boxShadow`, `Image resizeMode` prop) for a warning-clean SDK 57 build (user asked for no changes; deferred).
 
-## Environment
-- `EXPO_PUBLIC_BACKEND_URL`, `MONGO_URL`, `DB_NAME`, `EMERGENT_LLM_KEY`, `EMERGENT_PUSH_KEY` (placeholder in preview, replaced at deploy).
-
-## Build notes
-- Push notifications require production build with `google-services.json` (Android) and APNs key (iOS). Preview via Expo Go **cannot** deliver push.
-- All camera / library permissions declared in `app.json`.
+## Next tasks
+- Collect Google client IDs + Stripe keys from user, restore env, retest full authenticated screen flows.

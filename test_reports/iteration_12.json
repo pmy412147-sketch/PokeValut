@@ -1,0 +1,44 @@
+{
+  "summary": "SDK 54 -> 57 upgrade verified. Frontend boots cleanly on Expo SDK 57 (react-native 0.86.3, reanimated 4.5.1, worklets 0.10.1): login screen renders with hero art, POKEVAULT branding, and the 'Google sign-in not configured' fallback button (testID google-signin-button present). No red-screen, no pageerror events. Backend health OK (GET /api/ = 200, service=pokevault). 27 of 29 backend endpoints pass (93%). Auth contract intact: POST /api/auth/google -> 503 'Google login not configured', unauthenticated protected endpoints -> 401 'Missing token', all 15 authenticated endpoints listed in the review request return 200 with the seeded Bearer token qa-test-token-001. The 2 failing endpoints are transient external TCGdex API outages (backend code untouched by the upgrade). Note: /api/card-of-the-day is actually auth-protected on this server (returns 401 without a token, 200 with one); the review request had it listed as public — likely a doc mismatch, not a regression. No SDK 57-related regressions detected.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/sets", "issue": "Intermittent 503 'TCGdex temporarily unavailable' — upstream TCGdex API outage (httpx.ConnectTimeout in backend logs). Not caused by SDK 57 upgrade. Retry works. Consider adding server-side retry/cache."},
+      {"endpoint": "/api/deals", "issue": "Intermittent 500 with 20-45s latency due to upstream TCGdex ConnectTimeout (see server.py:2046). Same external cause as /api/sets. Consider timeout hardening and graceful degradation returning {deals: []}."},
+      {"endpoint": "/api/card-of-the-day", "issue": "Requires auth on this server (401 without token, 200 with token). Review request listed it as public — either endpoint should be made public or the docs should be updated."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "styles (shadow*)", "issue": "Multiple 'shadow* style props are deprecated. Use boxShadow.' warnings on web preview after SDK 57 upgrade. Not blocking but should be migrated to boxShadow / RN 0.76+ shadow API."},
+      {"component": "expo-image", "issue": "'Image: style.resizeMode is deprecated. Please use props.resizeMode.' warning — one or more <Image> usages pass resizeMode via style instead of prop."},
+      {"component": "expo-notifications (web)", "issue": "'Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.' — expected on web preview, safe to keep, but consider gating the listener with Platform.OS !== 'web'."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_sdk57_smoke.py",
+    "/app/test_reports/pytest/iteration_12.xml"
+  ],
+  "action_items": [
+    "(Optional, upstream) Add retry+short-cache around tcgdex_client calls in /api/sets and /api/deals so transient TCGdex ConnectTimeouts don't surface as 500/503 to the app.",
+    "Clarify auth requirement for /api/card-of-the-day (either make public per the review-request contract or update documentation).",
+    "Migrate deprecated RN style props: replace `shadow*` with `boxShadow` and move `resizeMode` from style to prop on <Image>. Non-blocking but recommended for SDK 57.",
+    "Gate expo-notifications push-token listener behind Platform.OS !== 'web' to silence the web warning."
+  ],
+  "critical_code_review_comments": [
+    "GoogleSignInButton.web.tsx graceful fallback is correctly gated on !WEB_CLIENT_ID and preserves the google-signin-button testID — good.",
+    "Backend /api/deals swallows external timeouts and re-raises 500; consider returning 503 with a friendly message like /api/sets already does."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_sdk57_smoke.py (new: 29 SDK-57 smoke tests)"
+  ],
+  "success_rate": {"backend": "93% (27/29)", "frontend": "100% (login screen boots, no red-screen, testIDs present)"},
+  "seed_data_creation": "Seeded MongoDB (db=pokevault): user user_testqa001 (qa@pokevault.test) and user_sessions token 'qa-test-token-001' per /app/memory/test_credentials.md. Used to verify 15 authenticated endpoints.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend URL: https://8c64da4b-f836-4df0-b82f-ec660a63baf0.preview.emergentagent.com. Bearer token for authenticated tests: 'qa-test-token-001' (user_testqa001). If /api/sets or /api/deals fail with 5xx, it is almost always a transient TCGdex upstream outage — retry after ~5s and check /var/log/supervisor/backend.err.log for httpx.ConnectTimeout to confirm.",
+  "rca_of_issue": "SDK 54 -> 57 upgrade verification: the two failing endpoints (/api/sets, /api/deals) fail because backend/server.py:2046 makes an httpx.get to TCGdex which is currently timing out at the network layer (httpx.ConnectTimeout). Backend code for these routes was NOT changed during the upgrade; the same code paths passed in iteration_11. Reproduction: `curl -s -o /dev/null -w '%{http_code}\\n' $BASE/api/deals` returns 500 with ~22s latency intermittently; retrying eventually succeeds. Mitigation: harden with retries + short in-memory cache around tcgdex_client, and return 503 with a friendly detail on failure instead of 500. This is NOT a SDK 57 regression."
+}
