@@ -1,0 +1,35 @@
+{
+  "summary": "Regression smoke test after generating /app/frontend/yarn.lock (yarn 1 reconciliation for the failing EAS Android build that reported 'No lockfile found'). No app/logic changes were made. Result: PASS across the board. Backend: 29/29 endpoints green (100%) — GET /api/ (200 ok=true service=pokevault), all public endpoints (/api/sets, /api/cards/search?q=charizard, /api/rates, /api/variants, /api/deals, /api/leaderboards/weekly, /api/sealed/catalog) 200, and all 15 authenticated endpoints (/api/auth/me, /api/home, /api/collection, /api/wishlist, /api/owned/ids, /api/quota, /api/billing/status, /api/achievements, /api/trades, /api/listings/mine, /api/messages/threads, /api/feed, /api/alerts, /api/share, /api/collection/sets) return 200 with the seeded Bearer 'qa-test-token-001'. /api/auth/me now correctly resolves to user_testqa001 (qa@pokevault.test). POST /api/auth/google with a dummy id_token now returns 401 'Invalid Google ID token' (previous iteration returned 503 'not configured') because EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID and backend GOOGLE_WEB_CLIENT_ID are now populated in .env — this is expected behaviour per the review request (updated smoke test accordingly). Frontend: Expo SDK 57 web preview boots cleanly on mobile viewport (375x667) — title 'PokeVault', POKEVAULT branding, Charizard hero art, and a REAL 'Continue with Google' button (data-testid='google-signin-button', visible, tappable). No red-screen, zero pageerror events, only benign Google Identity Services console warnings (origin not whitelisted for this preview client-id, which is expected and unrelated to the yarn.lock change). Expo SDK 57.0.22 + react-native 0.86.3 resolved from yarn.lock without version drift. Note: /app/frontend/package-lock.json still exists alongside yarn.lock — harmless for local Metro but recommended to delete for a clean EAS build (yarn is packageManager).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_sdk57_smoke.py",
+    "/app/test_reports/pytest/iteration_13.xml"
+  ],
+  "action_items": [
+    "(Recommended, low priority) Delete /app/frontend/package-lock.json — the project declares packageManager=yarn@1.22.22 and yarn.lock is now the source of truth. Keeping both lockfiles can confuse EAS builders on some presets and creates future drift risk. Command: `rm /app/frontend/package-lock.json`.",
+    "(Optional, non-blocking, carried over from iteration_12) Migrate deprecated shadow* style props to boxShadow and move <Image resizeMode> from style to prop for full SDK 57 cleanliness; gate expo-notifications push-token listener behind Platform.OS !== 'web'."
+  ],
+  "critical_code_review_comments": [
+    "yarn.lock (322KB) present and consistent with expo 57.0.22 / react-native 0.86.3 declared in package.json — no version drift observed.",
+    "package.json declares `packageManager: yarn@1.22.22` which matches the yarn 1 lockfile format used; EAS 'No lockfile found' error should be resolved.",
+    "GoogleSignInButton.web.tsx correctly renders the real GIS button when EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is set (testID preserved)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_sdk57_smoke.py (updated test_google_login_not_configured -> test_google_login_invalid_token to reflect that Google client id is now configured)"
+  ],
+  "success_rate": {"backend": "100% (29/29)", "frontend": "100% (login boots, testIDs present, no red-screen)"},
+  "seed_data_creation": "Existing seed intact in db=pokevault: user user_testqa001 and user_sessions token 'qa-test-token-001' (expires 2026-09-18). No new seed required.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend URL from /app/frontend/.env: EXPO_PUBLIC_BACKEND_URL=https://poke-secure.preview.emergentagent.com. Bearer token for authenticated tests: 'qa-test-token-001' (user_testqa001). yarn.lock is now present; both lockfiles coexist. If EAS build still fails, verify no package-lock.json is being uploaded and that eas.json isn't overriding packageManager. Google OAuth cannot be completed end-to-end in the preview because the client id's authorized JS origins don't include this preview host — this is a Google Cloud console configuration item, not an app bug.",
+  "rca_of_issue": "Original bug: EAS Android production build failed with 'No lockfile found in the project directory' because package.json set packageManager=yarn@1.22.22 but the repo shipped with npm's package-lock.json only. Fix: ran `yarn install` at /app/frontend which produced /app/frontend/yarn.lock (yarn 1 format) and reconciled node_modules. Regression verification: (1) Metro bundler still boots the app on SDK 57 (title=PokeVault, Charizard hero art, Google button rendered), confirming that all resolved versions in yarn.lock are compatible with expo 57.0.22 / react-native 0.86.3 declared in package.json; (2) all backend endpoints touched by the app remain contract-stable (29/29 pass). No regressions detected. Residual cleanup: delete stale package-lock.json to avoid EAS ambiguity."
+}

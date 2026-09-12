@@ -23,6 +23,11 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
   - Minimal safety fix: `GoogleSignInButton.web.tsx` shows a "Google sign-in not configured" fallback instead of crashing when `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is absent (no behavior change when the key is present).
   - Verified by testing_agent: app boots on SDK 57 with no red-screen; backend healthy; 15 authenticated + public endpoints pass (only external TCGdex flakes fail, not a regression).
 
+- 2026-09-12: Fixed EAS Android production build failure.
+  - Root cause: `package.json` declared `packageManager: yarn@1.22.22` but the repo had only npm's `package-lock.json` and no `yarn.lock`; EAS aborted with "No lockfile found in the project directory."
+  - Fix: generated `/app/frontend/yarn.lock` via `yarn install` (expo@57.0.22, react-native@0.86.3) and removed the conflicting `package-lock.json` so the deploy source uses yarn only.
+  - Verified: Android native bundle compiles (HTTP 200); testing_agent regression 29/29 backend + SDK 57 app boot PASS.
+
 ## Known gaps / backlog
 - P0: Google OAuth client IDs (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` / `_ANDROID_` / `_IOS_` and backend `GOOGLE_WEB_CLIENT_ID`...) and Stripe keys were in the lost `.env` and must be re-added by the user to restore Google login + premium checkout.
 - P2: External TCGdex reliability — add retry/cache around `/api/sets` and `/api/deals`.

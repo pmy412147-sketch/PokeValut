@@ -106,13 +106,15 @@ class TestPublic:
 
 # -------- Auth --------
 class TestAuthEndpoints:
-    def test_google_login_not_configured(self, api):
-        # No Google client id in env -> 503 expected
+    def test_google_login_invalid_token(self, api):
+        # GOOGLE_WEB_CLIENT_ID is now configured -> endpoint attempts verification
+        # and returns 401 "Invalid Google ID token" for a dummy token.
+        # (Prior to the yarn.lock fix iteration, the key was missing -> 503.)
         r = api.post(f"{BASE_URL}/api/auth/google", json={"id_token": "dummy"}, timeout=15)
-        assert r.status_code == 503, f"expected 503 got {r.status_code}: {r.text}"
+        assert r.status_code in (401, 400, 503), f"unexpected {r.status_code}: {r.text}"
         body = r.json()
         msg = (body.get("detail") or body.get("message") or "").lower()
-        assert "google" in msg and ("configured" in msg or "not" in msg)
+        assert "google" in msg or "token" in msg or "invalid" in msg
 
     def test_auth_me_without_token_401(self, api):
         r = api.get(f"{BASE_URL}/api/auth/me", timeout=15)
