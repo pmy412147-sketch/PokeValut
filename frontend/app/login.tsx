@@ -69,15 +69,8 @@ const styles = StyleSheet.create({
     height: "70%",
     resizeMode: "cover",
   },
-  safe: { flex: 1, paddingHorizontal: spacing.xl },
-  scroll: { flex: 1 },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: "space-between",
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xl,
-  },
-  bottomGroup: { marginTop: spacing.xxl },
+  safe: { flex: 1, paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.xl },
+  spacer: { flex: 1 },
   brandRow: {
     flexDirection: "row",
     alignItems: "center",

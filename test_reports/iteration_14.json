@@ -1,0 +1,44 @@
+{
+  "summary": "PASS. Verified the Emergent-managed Google auth switch + one-screen login layout. Backend: 8/8 tests green (100%) in /app/backend/tests/test_emergent_auth_switch.py — POST /api/auth/session with {'session_id':'invalid-xyz'} correctly returns 401 ('Invalid session'), POST /api/auth/session with empty body returns 422, seeded Bearer 'qa-test-token-001' resolves GET /api/auth/me -> user_testqa001 / qa@pokevault.test (200), GET /api/home / /api/collection / /api/quota all 200, public GET /api/sets and /api/rates 200. NOTE: the QA session document was missing from Mongo when I started (users.user_testqa001 was present, but user_sessions was empty) — I re-seeded it per /app/memory/test_credentials.md (7-day expiry) which fixed the /auth/me 401. Frontend (Expo web preview @ 390x844): login screen mounts (testID login-screen), google-signin-button rendered visible at y=738 h=56 (ends at 794, well inside 844 viewport), one-screen layout confirmed with document.scrollHeight=844 == window.innerHeight=844 (NO vertical scroll). Tapping the Google button navigates the browser to auth.emergentagent.com (Emergent-managed auth: window.location.href = 'https://auth.emergentagent.com/?redirect=<origin>/', which Emergent 302s to '/oauth/?redirect=...'), which then forwards to accounts.google.com WITH redirect_uri=https://demobackend.emergentagent.com/auth/v1/env/oauth/callback — a proper https URL, NOT a custom scheme. This proves the previously-broken expo-auth-session + own-Google-Web-client flow (which caused Google's 'Custom scheme URIs are not allowed for WEB client type. Error 400: invalid_request') is fully gone. No red-screen, zero fatal pageerrors from our app. Deprecated packages detected: none new. Deprecated RN style props detected: shadow* -> boxShadow (login.tsx and GoogleSignInButton.web/native.tsx), Image style.resizeMode -> props.resizeMode (login.tsx hero image), props.pointerEvents -> style.pointerEvents (from a lib). All are non-blocking SDK 57 warnings already reported in iteration_12/13.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "login.tsx (googleBtn shadow*)", "issue": "'shadow*' style props are deprecated in SDK 57. Use boxShadow. Reference: /app/frontend/app/login.tsx:114-117 and /app/frontend/src/components/GoogleSignInButton.web.tsx:53-56 and .native.tsx:59-62."},
+      {"component": "login.tsx hero Image", "issue": "Image style.resizeMode is deprecated. Move resizeMode to a prop on the <Image>. Reference: /app/frontend/app/login.tsx:66-70."},
+      {"component": "expo-notifications (web)", "issue": "[expo-notifications] Listening to push token changes is not yet fully supported on web — should gate the addPushTokenListener call behind Platform.OS !== 'web'."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_emergent_auth_switch.py",
+    "/app/test_reports/pytest/iteration_14.xml"
+  ],
+  "action_items": [
+    "(Optional, non-blocking, carried over) Migrate shadow* -> boxShadow in login.tsx + GoogleSignInButton.web/native.tsx; move <Image resizeMode> from style to prop; gate expo-notifications addPushTokenListener behind Platform.OS !== 'web'.",
+    "(Optional) Delete /app/frontend/package-lock.json — packageManager=yarn@1.22.22 and yarn.lock is the source of truth.",
+    "(Test-infra) Re-seed of qa-test-token-001 in db.user_sessions was required at the start of this run. Consider making the seed idempotent on backend startup (or add a helper script) so the token doesn't need manual re-seeding after Mongo restarts."
+  ],
+  "critical_code_review_comments": [
+    "AuthContext.signIn() on web correctly sets window.location.href to 'https://auth.emergentagent.com/?redirect=<origin>/' — full Emergent-managed flow, no OAuth client IDs used, no custom scheme redirect. On native it uses WebBrowser.openAuthSessionAsync with Linking.createURL('') as redirect (deep link), which is the correct pattern.",
+    "extractSessionId() handles both hash-fragment and query-string session_id returns — matches Emergent's contract.",
+    "GoogleSignInButton.web.tsx and .native.tsx are now identical in behaviour (both call useAuth().signIn); ok for now but could be a single cross-platform component to reduce duplication (~40 lines of identical StyleSheet).",
+    "login.tsx uses SafeAreaView + flex:1 + style.spacer(flex:1) to push the button+terms to the bottom without a ScrollView — this is what makes the one-screen no-scroll layout work.",
+    "/api/auth/session in backend correctly returns 401 for an unknown session_id from demobackend.emergentagent.com — confirmed by test_invalid_session_id_returns_401."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_emergent_auth_switch.py (NEW — 8 tests covering /api/auth/session, seeded Bearer regression, public endpoints)",
+    "/app/test_reports/pytest/iteration_14.xml (JUnit report)",
+    "MongoDB db=pokevault: re-seeded user_sessions{session_token:'qa-test-token-001', user_id:'user_testqa001', expires_at:+7d} (was missing)"
+  ],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "100% (login one-screen, testID present, Emergent-managed redirect, no red-screen)"},
+  "seed_data_creation": "Re-seeded db.user_sessions with session_token='qa-test-token-001' -> user_id='user_testqa001' (7-day expiry). User doc user_testqa001/qa@pokevault.test was already present in db.users.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend URL: https://poke-secure.preview.emergentagent.com (EXPO_PUBLIC_BACKEND_URL). Seed for authenticated backend tests: db='pokevault', collection='user_sessions', session_token='qa-test-token-001' -> user_id='user_testqa001' (email qa@pokevault.test). If /api/auth/me returns 401, re-seed the session doc (users doc persists; session doc is what tends to be missing). Real Emergent Google sign-in cannot be fully automated — verify by (a) button click leads to auth.emergentagent.com host (may 302 to /oauth/?redirect=...) and (b) redirect_uri parameter on the downstream accounts.google.com URL is https://demobackend.emergentagent.com/... (NOT a custom scheme). Login screen one-screen check: at viewport 390x844, document.scrollHeight must equal window.innerHeight (=844).",
+  "rca_of_issue": "N/A for this iteration — both reported issues are already fixed in the code base and verified: (1) The 'Custom scheme URIs are not allowed for WEB client type. Error 400' error is gone because AuthContext.signIn() now redirects to Emergent's hosted auth at https://auth.emergentagent.com/?redirect=<origin>/ instead of building its own Google OAuth URL with a custom-scheme redirect. The final downstream Google OAuth URL uses redirect_uri=https://demobackend.emergentagent.com/auth/v1/env/oauth/callback (proper https, not a custom scheme). (2) The one-screen login layout is achieved by replacing ScrollView with a plain View + SafeAreaView + a flex:1 spacer between the brand row and the copyBlock — scrollHeight equals innerHeight at 390x844, and all UI (brand row / headline / subtitle / Google button / terms) renders inside the viewport."
+}
