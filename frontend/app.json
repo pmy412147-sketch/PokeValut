@@ -64,7 +64,8 @@
       "expo-image",
       "expo-secure-store",
       "expo-sharing",
-      "expo-status-bar"
+      "expo-status-bar",
+      "@react-native-google-signin/google-signin"
     ],
     "experiments": {
       "typedRoutes": true

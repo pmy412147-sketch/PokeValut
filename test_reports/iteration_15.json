@@ -1,0 +1,53 @@
+{
+  "summary": "Verified the switch to the developer's OWN Google OAuth. Backend: 10/10 pytest cases pass — POST /api/auth/google returns 401 for invalid tokens and 422 for missing body; seeded Bearer 'qa-test-token-001' resolves to QA user; /api/auth/me, /api/home, /api/collection, /api/quota all 200; public /api/sets, /api/rates 200. Frontend web /login at 390x844: login-screen + google-signin-button render, Google GSI iframe (accounts.google.com/gsi/button) loaded with the own Web client id (294075553208-...), scrollHeight == innerHeight (NO vertical scroll), brand row / headline / subtitle / terms all in viewport, no red-screen, app boots. Lazy-require of @react-native-google-signin does not break the web bundle. Real Google sign-in was NOT attempted (per instructions).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "Google GSI on web (preview URL)",
+        "issue": "Google logs '[GSI_LOGGER]: The given origin is not allowed for the given client ID' — the current preview origin (poke-secure.preview.emergentagent.com) is not in the Web client's Authorized JavaScript Origins. Button still renders (verification passes), but actually completing sign-in from this preview host will fail until the origin is added in Google Cloud Console. Production origin still needs to be checked.",
+        "affected_testIDs": ["google-signin-button"]
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": [
+      {
+        "component": "login.tsx / GoogleSignInButton.native.tsx",
+        "issue": "Deprecated 'shadow*' style props on web (shadowColor/shadowOpacity/shadowRadius/shadowOffset). Console: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' References: /app/frontend/app/login.tsx:114-117, /app/frontend/src/components/GoogleSignInButton.native.tsx:118-121"
+      },
+      {
+        "component": "login.tsx (Image)",
+        "issue": "Deprecated 'style.resizeMode' — console: 'Image: style.resizeMode is deprecated. Please use props.resizeMode.' Reference: /app/frontend/app/login.tsx:70 (styles.hero)"
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_google_own_auth.py",
+    "/app/test_reports/pytest/iteration_15.xml"
+  ],
+  "action_items": [
+    "Add https://poke-secure.preview.emergentagent.com (and the production web origin) to the Web OAuth client's 'Authorized JavaScript Origins' in Google Cloud Console so GSI actually completes sign-in from the web preview.",
+    "Migrate 'shadow*' style props to 'boxShadow' in /app/frontend/app/login.tsx and /app/frontend/src/components/GoogleSignInButton.native.tsx.",
+    "Move Image resizeMode from styles.hero to the <Image resizeMode='cover' /> prop in /app/frontend/app/login.tsx."
+  ],
+  "critical_code_review_comments": [
+    "Backend /api/auth/google correctly verifies via google-auth, enforces iss allow-list, aud allow-list (GOOGLE_WEB_CLIENT_ID / ANDROID / IOS), email_verified, and issues its own session_token — good.",
+    "GoogleSignInButton.native.tsx uses lazy require of @react-native-google-signin/google-signin — safe for Expo Go / web bundle. Verified web boots without crash."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_google_own_auth.py (new)"
+  ],
+  "success_rate": {
+    "backend": "100%",
+    "frontend": "100%"
+  },
+  "seed_data_creation": "Seeded QA user 'user_testqa001' + session_token 'qa-test-token-001' in db 'pokevault' (idempotent upsert). This matches /app/memory/test_credentials.md.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "QA session 'qa-test-token-001' -> user_testqa001 is seeded in Mongo db 'pokevault'. Use Authorization: Bearer qa-test-token-001 for protected endpoint tests. GOOGLE_WEB_CLIENT_ID configured on backend; POST /api/auth/google returns 401 for invalid id_token as expected. The preview origin is NOT in Google's Authorized JS Origins for the Web client, so real sign-in from the preview URL will fail — this is a Google Cloud Console config task, not a code bug.",
+  "rca_of_issue": "N/A — no failures. Only environment note: Google returns 403 on the /gsi/status request (visible in console) because the preview origin isn't authorized on the OAuth client. Fix by adding the origin in Google Cloud Console. Test criteria (button renders + backend 401 on invalid token) are met without needing to complete real Google login."
+}

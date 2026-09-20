@@ -28,6 +28,13 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
   - Fix: generated `/app/frontend/yarn.lock` via `yarn install` (expo@57.0.22, react-native@0.86.3) and removed the conflicting `package-lock.json` so the deploy source uses yarn only.
   - Verified: Android native bundle compiles (HTTP 200); testing_agent regression 29/29 backend + SDK 57 app boot PASS.
 
+- 2026-09-20: Switched Google login to the developer's OWN Google OAuth client (PokeVault branding) + fixed login layout.
+  - Web: `@react-oauth/google` GIS button with own Web client (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`). Native Android: `@react-native-google-signin/google-signin@16.1.5` (config plugin auto-added, Android-only, no iosUrlScheme), configured with `webClientId`; lazy-required so Expo Go / web don't crash. Both send the Google ID token to `POST /api/auth/google` → `{session_token, user}`.
+  - AuthContext simplified to token restore + `loginWithIdToken` + `signOut` + `refresh` (removed Emergent WebBrowser flow and `signIn`).
+  - Login screen rebuilt to a fixed single screen (no ScrollView), smaller headline — scrollHeight == viewport (no scroll).
+  - Extracted the Android signing SHA-1 from the user's uploaded APK (v2 signer): `7B:A2:DA:4C:FD:B5:69:66:22:F2:9A:38:C5:3A:C1:01:00:F0:E2:09`; user created the Android OAuth client with it.
+  - Verified by testing_agent (iter 15): 10/10 backend, web one-screen + GIS button render, no crash. Native Android Google login only works in a real build (not Expo Go).
+
 ## Known gaps / backlog
 - P0: Google OAuth client IDs (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` / `_ANDROID_` / `_IOS_` and backend `GOOGLE_WEB_CLIENT_ID`...) and Stripe keys were in the lost `.env` and must be re-added by the user to restore Google login + premium checkout.
 - P2: External TCGdex reliability — add retry/cache around `/api/sets` and `/api/deals`.

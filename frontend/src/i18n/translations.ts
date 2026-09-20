@@ -18,6 +18,8 @@ const en: Dict = {
   login_headline: "Your card collection,\npriced in real time.",
   login_sub: "Scan any Pokémon card. Track its market value. Watch your portfolio move.",
   login_google: "Continue with Google",
+  login_failed: "Sign-in failed. Please try again.",
+  login_needs_build: "Google sign-in only works in a real build, not in Expo Go.",
   login_terms: "By continuing, you agree to trade nothing and vibe with holos.",
 
   // Home
@@ -484,6 +486,8 @@ const sk: Dict = {
   login_headline: "Tvoja zbierka kariet,\noceňovaná v reálnom čase.",
   login_sub: "Naskenuj hociktorú Pokémon kartu. Sleduj jej trhovú hodnotu. Sleduj ako sa hýbe tvoje portfólio.",
   login_google: "Pokračovať cez Google",
+  login_failed: "Prihlásenie zlyhalo. Skús to znova.",
+  login_needs_build: "Google prihlásenie funguje len v reálnom builde, nie v Expo Go.",
   login_terms: "Pokračovaním súhlasíš s tým, že sa budeš baviť s holo kartami.",
 
   home_hello: "Ahoj",
@@ -920,6 +924,8 @@ const cs: Dict = {
   login_headline: "Tvoje sbírka karet,\noceňovaná v reálném čase.",
   login_sub: "Naskenuj jakoukoli Pokémon kartu. Sleduj tržní hodnotu. Sleduj jak se hýbe portfolio.",
   login_google: "Pokračovat přes Google",
+  login_failed: "Přihlášení selhalo. Zkus to znovu.",
+  login_needs_build: "Google přihlášení funguje jen v reálném buildu, ne v Expo Go.",
   login_terms: "Pokračováním souhlasíš s tím, že si užiješ holo karty.",
 
   home_hello: "Ahoj",
