@@ -1,6 +1,14 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { Platform } from "react-native";
 import * as WebBrowser from "expo-web-browser";
-import * as Google from "expo-auth-session/providers/google";
+import * as Linking from "expo-linking";
 
 import { storage } from "@/src/utils/storage";
 import * as api from "@/src/api/client";
@@ -8,9 +16,15 @@ import { AUTH_TOKEN_KEY } from "@/src/api/client";
 
 WebBrowser.maybeCompleteAuthSession();
 
-const WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "";
-const ANDROID_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || "";
-const IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || "";
+// Emergent-managed Google auth. No API keys / OAuth client IDs required.
+const AUTH_BASE = "https://auth.emergentagent.com/?redirect=";
+
+function extractSessionId(url?: string | null): string | null {
+  if (!url) return null;
+  // Emergent returns session_id in the hash fragment (or query).
+  const m = url.match(/[?#&]session_id=([^&#]+)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
 
 type User = {
   user_id: string;
@@ -25,8 +39,6 @@ type Ctx = {
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
-  // Web (GIS) path: exchange a Google ID token for our session.
-  handleGoogleCredential: (idToken: string) => Promise<void>;
 };
 
 const AuthContext = createContext<Ctx>({
@@ -35,21 +47,12 @@ const AuthContext = createContext<Ctx>({
   signIn: async () => {},
   signOut: async () => {},
   refresh: async () => {},
-  handleGoogleCredential: async () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-
-  // Google OAuth request (id_token flow). Works on web + native builds.
-  const [, response, promptAsync] = Google.useIdTokenAuthRequest({
-    clientId: WEB_CLIENT_ID,
-    webClientId: WEB_CLIENT_ID,
-    androidClientId: ANDROID_CLIENT_ID || undefined,
-    iosClientId: IOS_CLIENT_ID || undefined,
-    selectAccount: true,
-  } as any);
+  const processed = useRef<Set<string>>(new Set());
 
   const refresh = useCallback(async () => {
     try {
@@ -61,47 +64,98 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const finishLogin = useCallback(async (idToken: string) => {
-    try {
-      const res = await api.googleLogin(idToken);
-      await storage.secureSet(AUTH_TOKEN_KEY, res.session_token);
-      setUser(res.user as User);
-    } catch (e) {
-      console.warn("Google login failed", e);
-      throw e;
-    }
+  // Exchange a one-time session_id for our 7-day session_token (guarded once).
+  const processSessionId = useCallback(async (sid: string) => {
+    if (!sid || processed.current.has(sid)) return;
+    processed.current.add(sid);
+    const res = await api.exchangeSession(sid);
+    await storage.secureSet(AUTH_TOKEN_KEY, res.session_token);
+    setUser(res.user as User);
   }, []);
 
-  // React to Google auth responses
-  useEffect(() => {
-    if (!response) return;
-    if (response.type === "success") {
-      const idToken =
-        (response.params && response.params.id_token) ||
-        (response.authentication && (response.authentication as any).idToken);
-      if (idToken) finishLogin(idToken);
-    }
-  }, [response, finishLogin]);
-
-  // Bootstrap: restore existing session token
+  // Bootstrap: on web handle a session_id in the URL first, else restore token.
   useEffect(() => {
     (async () => {
       try {
+        if (Platform.OS === "web" && typeof window !== "undefined") {
+          const sid = extractSessionId(window.location.href);
+          if (sid) {
+            try {
+              await processSessionId(sid);
+            } catch (e) {
+              console.warn("session exchange failed", e);
+            } finally {
+              try {
+                const u = new URL(window.location.href);
+                u.hash = "";
+                u.searchParams.delete("session_id");
+                window.history.replaceState(
+                  window.history.state,
+                  "",
+                  u.pathname + u.search,
+                );
+              } catch {}
+            }
+            return;
+          }
+        } else if (Platform.OS !== "web") {
+          const initial = await Linking.getInitialURL();
+          const sid = extractSessionId(initial);
+          if (sid) {
+            try {
+              await processSessionId(sid);
+            } catch (e) {
+              console.warn("session exchange failed", e);
+            }
+            return;
+          }
+        }
+
         const token = await storage.secureGet<string>(AUTH_TOKEN_KEY, "");
         if (token) await refresh();
       } finally {
         setLoading(false);
       }
     })();
-  }, [refresh]);
+  }, [processSessionId, refresh]);
+
+  // Native: catch hot deep links returning with a session_id.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const sub = Linking.addEventListener("url", ({ url }) => {
+      const sid = extractSessionId(url);
+      if (sid) processSessionId(sid).catch((e) => console.warn(e));
+    });
+    return () => sub.remove();
+  }, [processSessionId]);
 
   const signIn = useCallback(async () => {
-    if (!WEB_CLIENT_ID) {
-      console.warn("Google client ID not configured");
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      const redirect = window.location.origin + "/";
+      window.location.href = AUTH_BASE + encodeURIComponent(redirect);
       return;
     }
-    await promptAsync();
-  }, [promptAsync]);
+
+    const redirectUrl = Linking.createURL("");
+    // On Android the auth session often returns `dismiss` with no URL even on
+    // success, so also capture the deep link via a listener + getInitialURL.
+    let captured: string | null = null;
+    const sub = Linking.addEventListener("url", ({ url }) => {
+      if (url) captured = url;
+    });
+    try {
+      const authUrl = AUTH_BASE + encodeURIComponent(redirectUrl);
+      const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
+      let returnUrl: string | null =
+        (result as any)?.type === "success" ? (result as any).url : null;
+      if (!returnUrl) returnUrl = captured;
+      if (!returnUrl) returnUrl = await Linking.getInitialURL();
+      const sid = extractSessionId(returnUrl);
+      if (sid) await processSessionId(sid);
+    } finally {
+      sub.remove();
+    }
+  }, [processSessionId]);
 
   const signOut = useCallback(async () => {
     try {
@@ -112,9 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider
-      value={{ user, loading, signIn, signOut, refresh, handleGoogleCredential: finishLogin }}
-    >
+    <AuthContext.Provider value={{ user, loading, signIn, signOut, refresh }}>
       {children}
     </AuthContext.Provider>
   );

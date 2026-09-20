@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   Image,
-  ScrollView,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -36,34 +35,27 @@ export default function Login() {
         style={StyleSheet.absoluteFill}
       />
       <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-        >
-          <View style={styles.brandRow}>
-            <View style={styles.brandDot} />
-            <Text style={styles.brandLabel}>PokeVault</Text>
-          </View>
+        <View style={styles.brandRow}>
+          <View style={styles.brandDot} />
+          <Text style={styles.brandLabel}>PokeVault</Text>
+        </View>
 
-          <View style={styles.bottomGroup}>
-            <View style={styles.copyBlock}>
-              <Text style={[styles.headline, { fontFamily: typography.displayFamily }]}>
-                {t("login_headline")}
-              </Text>
-              <Text style={styles.sub}>
-                {t("login_sub")}
-              </Text>
-            </View>
+        <View style={styles.spacer} />
 
-            <GoogleSignInButton />
+        <View style={styles.copyBlock}>
+          <Text style={[styles.headline, { fontFamily: typography.displayFamily }]}>
+            {t("login_headline")}
+          </Text>
+          <Text style={styles.sub}>
+            {t("login_sub")}
+          </Text>
+        </View>
 
-            <Text style={styles.terms}>
-              {t("login_terms")}
-            </Text>
-          </View>
-        </ScrollView>
+        <GoogleSignInButton />
+
+        <Text style={styles.terms}>
+          {t("login_terms")}
+        </Text>
       </SafeAreaView>
     </View>
   );
@@ -107,15 +99,15 @@ const styles = StyleSheet.create({
   copyBlock: { marginBottom: spacing.lg },
   headline: {
     color: colors.onSurface,
-    fontSize: 30,
-    lineHeight: 36,
+    fontSize: 26,
+    lineHeight: 32,
     marginBottom: spacing.md,
     fontWeight: "700",
   },
   sub: {
     color: colors.onSurfaceSecondary,
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
     maxWidth: 340,
   },
   googleBtn: {
