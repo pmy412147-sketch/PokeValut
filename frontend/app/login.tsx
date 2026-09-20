@@ -6,7 +6,7 @@ import {
   Image,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 
 import { colors, spacing } from "@/src/theme";
@@ -22,6 +22,7 @@ export default function Login() {
   const { user } = useAuth();
   const { t } = useT();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   React.useEffect(() => {
     if (user) router.replace("/(tabs)/home");
@@ -29,34 +30,37 @@ export default function Login() {
 
   return (
     <View style={styles.container} testID="login-screen">
-      <Image source={{ uri: HERO_IMG }} style={styles.hero} />
+      <Image source={{ uri: HERO_IMG }} style={styles.hero} resizeMode="cover" />
       <LinearGradient
-        colors={["rgba(12,12,12,0.1)", "rgba(12,12,12,0.85)", "#0C0C0C"]}
+        colors={["rgba(12,12,12,0.05)", "rgba(12,12,12,0.85)", "#0C0C0C"]}
         style={StyleSheet.absoluteFill}
       />
-      <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
-        <View style={styles.brandRow}>
-          <View style={styles.brandDot} />
-          <Text style={styles.brandLabel}>PokeVault</Text>
-        </View>
 
-        <View style={styles.spacer} />
+      {/* Brand pinned to the top */}
+      <View style={[styles.brandRow, { top: insets.top + spacing.md }]}>
+        <View style={styles.brandDot} />
+        <Text style={styles.brandLabel}>PokeVault</Text>
+      </View>
 
+      {/* Everything anchored to the bottom so the button is ALWAYS visible,
+          no scrolling, on any screen size. */}
+      <View
+        style={[
+          styles.footer,
+          { paddingBottom: insets.bottom + spacing.lg, paddingTop: insets.top + 60 },
+        ]}
+      >
         <View style={styles.copyBlock}>
           <Text style={[styles.headline, { fontFamily: typography.displayFamily }]}>
             {t("login_headline")}
           </Text>
-          <Text style={styles.sub}>
-            {t("login_sub")}
-          </Text>
+          <Text style={styles.sub}>{t("login_sub")}</Text>
         </View>
 
         <GoogleSignInButton />
 
-        <Text style={styles.terms}>
-          {t("login_terms")}
-        </Text>
-      </SafeAreaView>
+        <Text style={styles.terms}>{t("login_terms")}</Text>
+      </View>
     </View>
   );
 }
@@ -66,12 +70,11 @@ const styles = StyleSheet.create({
   hero: {
     ...StyleSheet.absoluteFillObject,
     width: "100%",
-    height: "70%",
-    resizeMode: "cover",
+    height: "100%",
   },
-  safe: { flex: 1, paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.xl },
-  spacer: { flex: 1 },
   brandRow: {
+    position: "absolute",
+    left: spacing.xl,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
@@ -89,12 +92,20 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     fontWeight: "600",
   },
+  footer: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: spacing.xl,
+    justifyContent: "flex-end",
+  },
   copyBlock: { marginBottom: spacing.lg },
   headline: {
     color: colors.onSurface,
-    fontSize: 26,
-    lineHeight: 32,
-    marginBottom: spacing.md,
+    fontSize: 24,
+    lineHeight: 30,
+    marginBottom: spacing.sm,
     fontWeight: "700",
   },
   sub: {
@@ -102,24 +113,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     maxWidth: 340,
-  },
-  googleBtn: {
-    backgroundColor: colors.brand,
-    borderRadius: 16,
-    height: 56,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
-    shadowColor: colors.brand,
-    shadowOpacity: 0.4,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 4 },
-  },
-  googleBtnText: {
-    color: colors.onBrandPrimary,
-    fontSize: 16,
-    fontWeight: "700",
   },
   terms: {
     color: colors.muted,
