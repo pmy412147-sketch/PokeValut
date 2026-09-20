@@ -36,27 +36,34 @@ export default function Login() {
         style={StyleSheet.absoluteFill}
       />
       <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
-        <View style={styles.brandRow}>
-          <View style={styles.brandDot} />
-          <Text style={styles.brandLabel}>PokeVault</Text>
-        </View>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          <View style={styles.brandRow}>
+            <View style={styles.brandDot} />
+            <Text style={styles.brandLabel}>PokeVault</Text>
+          </View>
 
-        <View style={{ flex: 1 }} />
+          <View style={styles.bottomGroup}>
+            <View style={styles.copyBlock}>
+              <Text style={[styles.headline, { fontFamily: typography.displayFamily }]}>
+                {t("login_headline")}
+              </Text>
+              <Text style={styles.sub}>
+                {t("login_sub")}
+              </Text>
+            </View>
 
-        <View style={styles.copyBlock}>
-          <Text style={[styles.headline, { fontFamily: typography.displayFamily }]}>
-            {t("login_headline")}
-          </Text>
-          <Text style={styles.sub}>
-            {t("login_sub")}
-          </Text>
-        </View>
+            <GoogleSignInButton />
 
-        <GoogleSignInButton />
-
-        <Text style={styles.terms}>
-          {t("login_terms")}
-        </Text>
+            <Text style={styles.terms}>
+              {t("login_terms")}
+            </Text>
+          </View>
+        </ScrollView>
       </SafeAreaView>
     </View>
   );
@@ -70,12 +77,19 @@ const styles = StyleSheet.create({
     height: "70%",
     resizeMode: "cover",
   },
-  safe: { flex: 1, paddingHorizontal: spacing.xl, paddingBottom: spacing.xl },
+  safe: { flex: 1, paddingHorizontal: spacing.xl },
+  scroll: { flex: 1 },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: "space-between",
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xl,
+  },
+  bottomGroup: { marginTop: spacing.xxl },
   brandRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    marginTop: spacing.md,
   },
   brandDot: {
     width: 10,
@@ -90,11 +104,11 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     fontWeight: "600",
   },
-  copyBlock: { marginBottom: spacing.xl },
+  copyBlock: { marginBottom: spacing.lg },
   headline: {
     color: colors.onSurface,
-    fontSize: 34,
-    lineHeight: 40,
+    fontSize: 30,
+    lineHeight: 36,
     marginBottom: spacing.md,
     fontWeight: "700",
   },
