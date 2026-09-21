@@ -1,0 +1,27 @@
+{
+  "summary": "Tested new email/password auth (register, login, /auth/me) alongside existing Google flow. Backend: 11/11 pytest cases pass — new user register returns {session_token, user} without password_hash leak, duplicate email→400, invalid email→400, short pw→422, wrong password→401 with generic 'Invalid email or password' message, /api/auth/me works with Bearer token, /api/sets regression still public. Frontend: login screen renders, client-side email + password validation errors show correctly, toggle to Create-account reveals name field, signing in as review@pokevault.app / ReviewPass123 navigates to /(tabs)/home and session persists (shows 'Hey, review'). Google sign-in button correctly displays 'Google sign-in not configured' as expected on web preview.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* style props", "issue": "Console warning: 'shadow*' style props are deprecated, use 'boxShadow'. Non-blocking but should be migrated. Source unknown (likely a theme file or component)."},
+      {"component": "props.pointerEvents", "issue": "Console warning: props.pointerEvents is deprecated, use style.pointerEvents. Non-blocking."}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_auth_email.py", "/app/test_reports/pytest/iteration_17.xml"],
+  "action_items": [
+    "(Optional) Migrate any remaining 'shadow*' style props to boxShadow and props.pointerEvents to style.pointerEvents to silence RN Web deprecation warnings."
+  ],
+  "critical_code_review_comments": [
+    "Login flow correctly hits POST /api/auth/login and /api/auth/register via src/api/client.ts, stores session_token in secure storage, and uses Bearer for /auth/me. bcrypt with 12 rounds + dummy-hash timing-safe path in _verify_password. Generic error message on wrong password. All good."
+  ],
+  "updated_files": ["/app/backend/tests/test_auth_email.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Used existing seeded user review@pokevault.app / ReviewPass123 (per /app/memory/test_credentials.md). Additional TEST_-prefixed users created via /api/auth/register during tests.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Email/password auth is fully working end-to-end. Backend endpoints: /api/auth/register, /api/auth/login, /api/auth/me. Frontend testIDs on login: login-screen, login-email-input, login-name-input, login-password-input, login-submit-button, login-toggle-mode, login-toggle-visibility, login-error. Google button correctly shows 'Google sign-in not configured' on web because EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is empty — do NOT test Google on web.",
+  "rca_of_issue": "N/A — feature addition, no bugs found."
+}

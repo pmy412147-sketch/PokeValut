@@ -49,6 +49,18 @@ export const googleLogin = (id_token: string) =>
     body: JSON.stringify({ id_token }),
     auth: false,
   });
+export const registerEmail = (email: string, password: string, name?: string) =>
+  req<{ session_token: string; user: any }>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ email, password, name }),
+    auth: false,
+  });
+export const loginEmail = (email: string, password: string) =>
+  req<{ session_token: string; user: any }>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+    auth: false,
+  });
 export const me = () => req("/api/auth/me");
 export const logout = () => req("/api/auth/logout", { method: "POST" });
 

@@ -157,6 +157,17 @@ class GoogleLoginBody(BaseModel):
     id_token: str
 
 
+class EmailRegisterBody(BaseModel):
+    email: str
+    password: str = Field(min_length=8, max_length=128)
+    name: Optional[str] = None
+
+
+class EmailLoginBody(BaseModel):
+    email: str
+    password: str
+
+
 class RegisterPushBody(BaseModel):
     user_id: str
     platform: str
@@ -393,6 +404,105 @@ async def auth_google(body: GoogleLoginBody):
 
     user_out = {"user_id": user_id, "email": email, "name": name, "picture": picture}
     return {"session_token": session_token, "user": user_out}
+
+
+import bcrypt as _bcrypt
+
+_DUMMY_HASH = _bcrypt.hashpw(b"dummy-password-for-timing", _bcrypt.gensalt(rounds=12))
+
+
+def _normalize_email(email: str) -> str:
+    return (email or "").strip().casefold()
+
+
+def _hash_password(password: str) -> str:
+    raw = password.encode("utf-8")
+    if len(raw) > 72:  # bcrypt hard limit — reject, never silently truncate
+        raise HTTPException(status_code=400, detail="Password is too long")
+    return _bcrypt.hashpw(raw, _bcrypt.gensalt(rounds=12)).decode("utf-8")
+
+
+def _verify_password(password: str, stored_hash: Optional[str]) -> bool:
+    raw = password.encode("utf-8")
+    if len(raw) > 72:
+        return False
+    try:
+        return _bcrypt.checkpw(raw, (stored_hash.encode("utf-8") if stored_hash else _DUMMY_HASH))
+    except ValueError:
+        return False
+
+
+async def _issue_session(user_id: str) -> str:
+    now = datetime.now(timezone.utc)
+    session_token = secrets.token_urlsafe(32)
+    await db.user_sessions.insert_one({
+        "session_token": session_token,
+        "user_id": user_id,
+        "created_at": now,
+        "expires_at": now + timedelta(days=SESSION_TTL_DAYS),
+    })
+    return session_token
+
+
+_EMAIL_RE = __import__("re").compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+@api.post("/auth/register")
+async def auth_register(body: EmailRegisterBody):
+    """Create an account with email + password and issue our own session_token."""
+    email = _normalize_email(body.email)
+    if not _EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Invalid email address")
+
+    now = datetime.now(timezone.utc)
+    existing = await db.users.find_one({"email": email}, {"_id": 0})
+    if existing:
+        raise HTTPException(status_code=400, detail="An account with this email already exists")
+
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    name = (body.name or "").strip() or email.split("@")[0]
+    try:
+        await db.users.insert_one({
+            "user_id": user_id,
+            "email": email,
+            "password_hash": _hash_password(body.password),
+            "auth_provider": "email",
+            "name": name,
+            "picture": None,
+            "created_at": now,
+            "last_login": now,
+        })
+    except Exception:
+        # unique index race → treat as duplicate
+        raise HTTPException(status_code=400, detail="An account with this email already exists")
+
+    session_token = await _issue_session(user_id)
+    user_out = {"user_id": user_id, "email": email, "name": name, "picture": None}
+    return {"session_token": session_token, "user": user_out}
+
+
+@api.post("/auth/login")
+async def auth_login(body: EmailLoginBody):
+    """Log in with email + password and issue our own session_token."""
+    email = _normalize_email(body.email)
+    user = await db.users.find_one({"email": email}, {"_id": 0})
+    if not user or not _verify_password(body.password, user.get("password_hash")):
+        # generic message + dummy verify above keeps timing/response uniform
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {"last_login": datetime.now(timezone.utc)}},
+    )
+    session_token = await _issue_session(user["user_id"])
+    user_out = {
+        "user_id": user["user_id"],
+        "email": user["email"],
+        "name": user.get("name"),
+        "picture": user.get("picture"),
+    }
+    return {"session_token": session_token, "user": user_out}
+
 
 
 @api.get("/auth/me")

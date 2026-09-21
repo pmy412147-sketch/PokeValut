@@ -23,6 +23,12 @@ type Ctx = {
   // Exchange a Google ID token (from native google-signin or web GIS) for our
   // own 7-day session token.
   loginWithIdToken: (idToken: string) => Promise<void>;
+  loginWithPassword: (email: string, password: string) => Promise<void>;
+  registerWithPassword: (
+    email: string,
+    password: string,
+    name?: string,
+  ) => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -31,6 +37,8 @@ const AuthContext = createContext<Ctx>({
   user: null,
   loading: true,
   loginWithIdToken: async () => {},
+  loginWithPassword: async () => {},
+  registerWithPassword: async () => {},
   signOut: async () => {},
   refresh: async () => {},
 });
@@ -55,6 +63,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(res.user as User);
   }, []);
 
+  const loginWithPassword = useCallback(
+    async (email: string, password: string) => {
+      const res = await api.loginEmail(email, password);
+      await storage.secureSet(AUTH_TOKEN_KEY, res.session_token);
+      setUser(res.user as User);
+    },
+    [],
+  );
+
+  const registerWithPassword = useCallback(
+    async (email: string, password: string, name?: string) => {
+      const res = await api.registerEmail(email, password, name);
+      await storage.secureSet(AUTH_TOKEN_KEY, res.session_token);
+      setUser(res.user as User);
+    },
+    [],
+  );
+
   const signOut = useCallback(async () => {
     try {
       await api.logout();
@@ -75,7 +101,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, loginWithIdToken, signOut, refresh }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        loginWithIdToken,
+        loginWithPassword,
+        registerWithPassword,
+        signOut,
+        refresh,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -5,6 +5,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { LogBox, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import * as Notifications from "expo-notifications";
 import * as Linking from "expo-linking";
 
@@ -74,26 +75,28 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0C0C0C" }}>
-      <SafeAreaProvider>
-        <WebGoogleProvider>
-          <AuthProvider>
-            <LanguageProvider>
-              <CurrencyProvider>
-                <OwnedProvider>
-                  <StatusBar barStyle="light-content" backgroundColor="#0C0C0C" />
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      contentStyle: { backgroundColor: "#0C0C0C" },
-                      animation: "fade",
-                    }}
-                  />
-                </OwnedProvider>
-              </CurrencyProvider>
-            </LanguageProvider>
-          </AuthProvider>
-        </WebGoogleProvider>
-      </SafeAreaProvider>
+      <KeyboardProvider>
+        <SafeAreaProvider>
+          <WebGoogleProvider>
+            <AuthProvider>
+              <LanguageProvider>
+                <CurrencyProvider>
+                  <OwnedProvider>
+                    <StatusBar barStyle="light-content" backgroundColor="#0C0C0C" />
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: "#0C0C0C" },
+                        animation: "fade",
+                      }}
+                    />
+                  </OwnedProvider>
+                </CurrencyProvider>
+              </LanguageProvider>
+            </AuthProvider>
+          </WebGoogleProvider>
+        </SafeAreaProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

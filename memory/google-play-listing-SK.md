@@ -81,15 +81,17 @@ https://<TVOJA-BACKEND-ADRESA>/api/privacy
 Podmienky používania sú na `.../api/terms`.)
 
 ### App access (prístup pre recenzentov)
-Aplikácia vyžaduje prihlásenie cez Google → recenzenti Google potrebujú prístup.
+Aplikácia teraz podporuje **prihlásenie e-mailom a heslom** (popri Google), takže
+recenzenti Google sa dostanú dnu bez závislosti na Google účte.
 Vyber: **"All or some functionality is restricted"** a pridaj pokyny:
 ```
-Prihlásenie prebieha cez Google Sign-In. Testovacie konto:
-E-mail: <vytvor testovací Google účet>
-Heslo: <heslo>
-Po otvorení appky ťuknite na "Continue with Google" a prihláste sa týmto kontom.
+Na úvodnej obrazovke zadajte e-mail a heslo a ťuknite na "Sign in".
+Testovacie konto:
+E-mail: review@pokevault.app
+Heslo: ReviewPass123
 ```
-> Poznámka: musíš vytvoriť jeden testovací Google účet a uviesť ho tu, inak Google appku zamietne.
+> Toto konto je už vytvorené a funkčné. (Prihlásenie cez Google funguje len v reálnom
+> builde, nie vo web/Expo Go — preto pre recenziu použi e-mail + heslo vyššie.)
 
 ### Ads (reklamy)
 - Obsahuje reklamy? **Nie** (aplikácia neobsahuje reklamy).

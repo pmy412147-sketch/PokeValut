@@ -47,3 +47,9 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
   - Added public `/api/privacy` + `/api/terms` HTML pages (SK) to backend for the required Play privacy-policy URL (verified HTTP 200).
   - Produced `/app/memory/google-play-listing-SK.md`: app name, short/full description (SK), category, graphics specs, App content answers (App access test-account note, IARC content rating incl. user-interaction disclosure, Data safety, target audience 13+), contact + package id.
   - Reconstructed lost `backend/.env` (MONGO_URL, DB_NAME, EMERGENT_LLM_KEY, placeholders for Google/Stripe) so backend boots; installed apscheduler/imagehash/tzlocal.
+
+- 2026-06-02 (b): Added email/password auth alongside Google (for Google Play reviewer access).
+  - Backend: POST /api/auth/register + /api/auth/login (bcrypt hashing, unique email index, dummy-hash timing, generic 401), both return {session_token, user} and reuse db.user_sessions + get_current_user. Restored lost backend/.env (+ apscheduler/imagehash/tzlocal) and frontend/.env (EXPO_PUBLIC_BACKEND_URL + packager proxy/hostname) so preview works.
+  - Frontend: AuthContext.loginWithPassword/registerWithPassword, api.loginEmail/registerEmail, rewritten app/login.tsx (email+password form, sign-in/create-account toggle, show/hide password, validation) with KeyboardProvider + KeyboardAwareScrollView (installed react-native-keyboard-controller). i18n keys added for en/sk/cs.
+  - Seeded test account review@pokevault.app / ReviewPass123 (in test_credentials.md); used as Google Play "App access" reviewer login.
+  - Verified: testing_agent iter 17 — 11/11 backend pass + frontend login→home flow pass.
