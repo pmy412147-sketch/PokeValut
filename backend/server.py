@@ -13,7 +13,7 @@ from typing import List, Optional, Any
 
 import httpx
 from fastapi import FastAPI, APIRouter, HTTPException, Header, Depends, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
@@ -3228,6 +3228,109 @@ async def rate_limit_middleware(request: Request, call_next):
         )
     dq.append(now)
     return await call_next(request)
+
+
+_LEGAL_CSS = """
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+         max-width: 780px; margin: 0 auto; padding: 32px 20px 80px; line-height: 1.6;
+         background: #0C0C0C; color: #EDEDED; }
+  h1 { font-size: 28px; margin-bottom: 4px; color: #FFD54A; }
+  h2 { font-size: 19px; margin-top: 32px; color: #FFD54A; }
+  .muted { color: #9A9A9A; font-size: 14px; }
+  a { color: #FFD54A; }
+  ul { padding-left: 20px; }
+  code { background: #1c1c1c; padding: 2px 6px; border-radius: 4px; }
+</style>
+"""
+
+
+@api.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
+async def privacy_policy():
+    html = f"""<!doctype html><html lang="sk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokeVault — Zásady ochrany súkromia</title>{_LEGAL_CSS}</head><body>
+<h1>Zásady ochrany súkromia</h1>
+<p class="muted">Aplikácia: <strong>PokeVault</strong> · Naposledy aktualizované: 2. jún 2026</p>
+
+<p>Tieto zásady vysvetľujú, aké údaje aplikácia PokeVault ("aplikácia", "my")
+spracúva a ako ich používame. Používaním aplikácie súhlasíte s týmito zásadami.</p>
+
+<h2>1. Aké údaje spracúvame</h2>
+<ul>
+  <li><strong>Údaje konta</strong>: pri prihlásení cez Google spracúvame vaše meno,
+      e-mailovú adresu a profilovú fotografiu na vytvorenie a správu vášho konta.</li>
+  <li><strong>Obsah, ktorý vytvoríte</strong>: karty vo vašej zbierke a wishliste,
+      ponuky na trhovisku, obchody, príspevky v komunite a správy.</li>
+  <li><strong>Fotografie kariet</strong>: obrázky, ktoré nasnímate alebo vyberiete
+      za účelom rozpoznania a ocenenia karty. Fotografia sa spracúva na identifikáciu karty.</li>
+  <li><strong>Technické údaje</strong>: základné údaje o zariadení a používaní potrebné
+      na fungovanie a zabezpečenie aplikácie.</li>
+</ul>
+
+<h2>2. Ako údaje používame</h2>
+<ul>
+  <li>Na poskytovanie funkcií aplikácie (skenovanie, oceňovanie, zbierka, trhovisko, komunita).</li>
+  <li>Na správu vášho konta a prihlásenie.</li>
+  <li>Na spracovanie predplatného Premium (platby spracúva tretia strana Stripe).</li>
+  <li>Na zabezpečenie, prevenciu zneužitia a zlepšovanie aplikácie.</li>
+</ul>
+
+<h2>3. Zdieľanie s tretími stranami</h2>
+<p>Údaje nepredávame. Poskytovatelia, ktorých využívame, sú:
+Google (prihlásenie), Stripe (platby za Premium), a poskytovatelia databázy kariet
+a rozpoznávania obrázkov výhradne na poskytnutie danej funkcie.</p>
+
+<h2>4. Uchovávanie a mazanie údajov</h2>
+<p>Údaje uchovávame, kým máte konto. Konto a súvisiace údaje môžete kedykoľvek
+zmazať v aplikácii (Profil) alebo požiadať o zmazanie e-mailom nižšie.</p>
+
+<h2>5. Vaše práva</h2>
+<p>Máte právo na prístup, opravu a vymazanie svojich údajov (GDPR). Kontaktujte nás
+na e-maile uvedenom nižšie.</p>
+
+<h2>6. Deti</h2>
+<p>Aplikácia nie je určená deťom mladším ako 13 rokov.</p>
+
+<h2>7. Kontakt</h2>
+<p>V prípade otázok o ochrane súkromia nás kontaktujte na:
+<a href="mailto:support@pokevault.app">support@pokevault.app</a></p>
+
+<p class="muted">PokeVault nie je pridružený k spoločnosti Nintendo, The Pokémon Company
+ani Game Freak. Všetky názvy a obrázky kariet patria ich vlastníkom.</p>
+</body></html>"""
+    return HTMLResponse(content=html)
+
+
+@api.get("/terms", response_class=HTMLResponse, include_in_schema=False)
+async def terms_of_service():
+    html = f"""<!doctype html><html lang="sk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokeVault — Podmienky používania</title>{_LEGAL_CSS}</head><body>
+<h1>Podmienky používania</h1>
+<p class="muted">Aplikácia: <strong>PokeVault</strong> · Naposledy aktualizované: 2. jún 2026</p>
+<p>Používaním aplikácie PokeVault súhlasíte s týmito podmienkami.</p>
+<h2>1. Používanie aplikácie</h2>
+<p>Aplikáciu používate na vlastnú zodpovednosť na sledovanie zbierky, oceňovanie
+kariet a interakciu s komunitou. Ceny kariet sú orientačné a nepredstavujú
+záruku skutočnej trhovej hodnoty.</p>
+<h2>2. Účet a obsah</h2>
+<p>Zodpovedáte za obsah, ktorý zverejníte (ponuky, príspevky, správy). Zakázaný je
+nezákonný, urážlivý alebo podvodný obsah. Vyhradzujeme si právo takýto obsah odstrániť.</p>
+<h2>3. Predplatné Premium</h2>
+<p>Premium funkcie sú spoplatnené a platby spracúva Stripe. Predplatné sa riadi
+podmienkami obchodu, cez ktorý ste ho zakúpili.</p>
+<h2>4. Obchodovanie medzi používateľmi</h2>
+<p>Trhovisko a obchody sú medzi používateľmi. Nie sme stranou žiadnej transakcie
+a nenesieme zodpovednosť za obchody medzi používateľmi.</p>
+<h2>5. Zodpovednosť</h2>
+<p>Aplikácia je poskytovaná "tak ako je", bez záruk presnosti cien alebo dostupnosti.</p>
+<h2>6. Kontakt</h2>
+<p><a href="mailto:support@pokevault.app">support@pokevault.app</a></p>
+</body></html>"""
+    return HTMLResponse(content=html)
+
 
 
 app.include_router(api)

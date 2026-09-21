@@ -42,3 +42,8 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
 
 ## Next tasks
 - Collect Google client IDs + Stripe keys from user, restore env, retest full authenticated screen flows.
+
+- 2026-06-02: Google Play store-listing prep.
+  - Added public `/api/privacy` + `/api/terms` HTML pages (SK) to backend for the required Play privacy-policy URL (verified HTTP 200).
+  - Produced `/app/memory/google-play-listing-SK.md`: app name, short/full description (SK), category, graphics specs, App content answers (App access test-account note, IARC content rating incl. user-interaction disclosure, Data safety, target audience 13+), contact + package id.
+  - Reconstructed lost `backend/.env` (MONGO_URL, DB_NAME, EMERGENT_LLM_KEY, placeholders for Google/Stripe) so backend boots; installed apscheduler/imagehash/tzlocal.
