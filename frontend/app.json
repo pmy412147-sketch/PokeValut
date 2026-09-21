@@ -48,7 +48,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "PokeVault needs your camera to scan Pokémon cards."
+          "cameraPermission": "PokeVault needs your camera to scan Pok\u00e9mon cards."
         }
       ],
       [
