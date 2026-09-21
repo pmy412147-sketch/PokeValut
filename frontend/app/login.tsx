@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -19,6 +19,7 @@ import { type as typography } from "@/src/theme/type";
 import { useAuth } from "@/src/context/AuthContext";
 import { useT } from "@/src/i18n";
 import GoogleSignInButton from "@/src/components/GoogleSignInButton";
+import Logo from "@/src/components/Logo";
 
 const HERO_IMG =
   "https://images.pexels.com/photos/37743087/pexels-photo-37743087.png?auto=compress&cs=tinysrgb&dpr=2&h=1200&w=800";
@@ -29,6 +30,7 @@ export default function Login() {
   const { user, loginWithPassword, registerWithPassword } = useAuth();
   const { t } = useT();
   const router = useRouter();
+  const params = useLocalSearchParams<{ reset?: string }>();
   const insets = useSafeAreaInsets();
 
   const [mode, setMode] = useState<"signin" | "signup">("signin");
@@ -78,7 +80,7 @@ export default function Login() {
 
       {/* Brand pinned to the top */}
       <View style={[styles.brandRow, { top: insets.top + spacing.md }]}>
-        <View style={styles.brandDot} />
+        <Logo size={26} />
         <Text style={styles.brandLabel}>PokeVault</Text>
       </View>
 
@@ -105,6 +107,11 @@ export default function Login() {
         </View>
 
         <View style={styles.form}>
+          {params?.reset ? (
+            <Text style={styles.notice} testID="login-reset-notice">
+              {t("fp_done")}
+            </Text>
+          ) : null}
           <View style={styles.inputWrap}>
             <Ionicons name="mail-outline" size={18} color={colors.muted} />
             <TextInput
@@ -204,6 +211,16 @@ export default function Login() {
             </Text>
           </TouchableOpacity>
 
+          {mode === "signin" ? (
+            <TouchableOpacity
+              testID="login-forgot-link"
+              onPress={() => router.push("/forgot-password")}
+              style={styles.forgot}
+            >
+              <Text style={styles.forgotText}>{t("login_forgot")}</Text>
+            </TouchableOpacity>
+          ) : null}
+
           <View style={styles.dividerRow}>
             <View style={styles.divider} />
             <Text style={styles.dividerText}>{t("login_or")}</Text>
@@ -239,6 +256,17 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
     backgroundColor: colors.brand,
+  },
+  notice: {
+    color: colors.success,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  forgot: { alignItems: "center", paddingTop: spacing.xs },
+  forgotText: {
+    color: colors.brand,
+    fontSize: 13,
+    fontWeight: "600",
   },
   brandLabel: {
     color: colors.onSurface,

@@ -505,6 +505,220 @@ async def auth_login(body: EmailLoginBody):
 
 
 
+# ==========================
+# Password reset via email (Emergent managed Resend)
+# ==========================
+from html import escape as _html_escape
+from html.parser import HTMLParser as _HTMLParser
+from urllib.parse import urlparse as _urlparse
+import ipaddress as _ipaddress
+
+EMAIL_BASE_URL = "https://integrations.emergentagent.com"
+EMAIL_KEY = os.environ.get("EMERGENT_EMAIL_KEY", "")
+EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "PokeVault")
+
+_SHORTENERS = ("bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "goo.gl", "rebrand.ly")
+_CRED_ASK = ("reply with your password", "reply with the code", "send your password", "cvv",
+             "send us your password", "enter your password below", "confirm your card number",
+             "your full card number", "seed phrase", "recovery phrase", "verify your card",
+             "social security number", "confirm your bank details")
+_HOSTISH = __import__("re").compile(r"\b(?:https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,})", __import__("re").I)
+
+
+def _host_ok(host: str) -> bool:
+    if not host or "xn--" in host:
+        return False
+    try:
+        _ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    return not any(host == s or host.endswith("." + s) for s in _SHORTENERS)
+
+
+def _same_site(shown: str, real: str) -> bool:
+    return shown == real or real.endswith("." + shown) or shown.endswith("." + real)
+
+
+class _EmailScan(_HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags, self.urls, self.anchors = set(), [], []
+        self._href, self._text = None, []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.add(tag.lower())
+        self.urls += [v for k, v in attrs if k.lower() in ("href", "src") and v]
+        if tag.lower() == "a":
+            self._href = dict((k.lower(), v) for k, v in attrs).get("href")
+            self._text = []
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self._href is not None:
+            self.anchors.append((self._href, "".join(self._text)))
+            self._href, self._text = None, []
+
+
+def _assert_safe_email(subject: str, html: str) -> None:
+    scan = _EmailScan()
+    scan.feed(html)
+    if scan.tags & {"form", "input", "textarea", "select"}:
+        raise ValueError("No forms or input fields in email (G2)")
+    body = f"{subject}\n{html}".lower()
+    for p in _CRED_ASK:
+        if p in body:
+            raise ValueError(f"Email asks the recipient for credentials: {p!r} (G2)")
+    for url in scan.urls:
+        low = url.strip().lower()
+        if low.startswith(("mailto:", "tel:", "cid:", "#")):
+            continue
+        if not low.startswith("https://"):
+            raise ValueError(f"Email links/assets must be absolute https: {url!r} (G3)")
+        host = _urlparse(low).hostname or ""
+        if not _host_ok(host) or _urlparse(low).username is not None:
+            raise ValueError(f"Shortened, numeric-host or credential-bearing URL: {url!r} (G3)")
+    for href, text in scan.anchors:
+        real = _urlparse(href.strip().lower()).hostname or ""
+        if not real:
+            continue
+        for m in _HOSTISH.finditer(text):
+            if not _same_site(m.group(1).lower(), real):
+                raise ValueError(f"Anchor text {m.group(1)!r} != real link host {real!r} (G3)")
+
+
+async def send_email(*, to: str, subject: str, html: str) -> Optional[str]:
+    _assert_safe_email(subject, html)
+    payload = {"to": [to], "subject": subject, "html": html, "from_name": EMAIL_FROM_NAME}
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(
+                f"{EMAIL_BASE_URL}/api/v1/email/send",
+                headers={"X-Email-Key": EMAIL_KEY},
+                json=payload,
+            )
+        resp.raise_for_status()
+        return resp.json().get("id")
+    except httpx.HTTPStatusError as e:
+        logger.error(f"Email send failed: {e.response.status_code} {e.response.text}")
+        raise HTTPException(status_code=502, detail="Failed to send email")
+    except Exception as e:
+        logger.error(f"Email send error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to send email")
+
+
+def _reset_email_html(code: str) -> str:
+    return (
+        '<table role="presentation" width="100%" style="background:#0C0C0C;padding:0;margin:0">'
+        '<tr><td align="center" style="padding:32px 16px;font-family:Arial,Helvetica,sans-serif">'
+        '<table role="presentation" width="100%" style="max-width:480px;background:#171717;'
+        'border-radius:16px;overflow:hidden">'
+        '<tr><td style="padding:28px 32px 8px">'
+        '<p style="color:#F59E0B;font-size:13px;letter-spacing:2px;text-transform:uppercase;'
+        'margin:0 0 4px;font-weight:bold">PokeVault</p>'
+        '<h1 style="color:#F5F5F5;font-size:22px;margin:8px 0 0">Obnovenie hesla</h1>'
+        '</td></tr>'
+        '<tr><td style="padding:8px 32px 0">'
+        '<p style="color:#A3A3A3;font-size:15px;line-height:22px;margin:0">'
+        'Zadaj tento kód v aplikácii PokeVault pre nastavenie nového hesla. '
+        'Platí 15 minút.</p>'
+        '</td></tr>'
+        '<tr><td style="padding:20px 32px">'
+        f'<div style="background:#0C0C0C;border:1px solid #262626;border-radius:12px;'
+        'text-align:center;padding:20px 0">'
+        f'<span style="color:#F5F5F5;font-size:34px;letter-spacing:10px;font-weight:bold">'
+        f'{_html_escape(code)}</span></div>'
+        '</td></tr>'
+        '<tr><td style="padding:0 32px 28px">'
+        '<p style="color:#737373;font-size:12px;line-height:18px;margin:0">'
+        'Ak si obnovenie hesla nevyžiadal(a), tento e-mail ignoruj &ndash; tvoje heslo '
+        'zostane nezmenené. PokeVault ťa nikdy nepožiada o heslo e-mailom.</p>'
+        '</td></tr>'
+        '</table></td></tr></table>'
+    )
+
+
+class ForgotPasswordBody(BaseModel):
+    email: str
+
+
+class ResetPasswordBody(BaseModel):
+    email: str
+    code: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+@api.post("/auth/forgot-password")
+async def auth_forgot_password(body: ForgotPasswordBody):
+    """Send a 6-digit reset code to the email if an email/password account exists.
+    Always returns a generic success so account existence is never revealed."""
+    email = _normalize_email(body.email)
+    user = await db.users.find_one({"email": email}, {"_id": 0})
+    if user and user.get("password_hash"):
+        code = f"{secrets.randbelow(1000000):06d}"
+        now = datetime.now(timezone.utc)
+        await db.password_resets.update_one(
+            {"email": email},
+            {"$set": {
+                "email": email,
+                "code_hash": _hash_password(code),
+                "expires_at": now + timedelta(minutes=15),
+                "attempts": 0,
+                "created_at": now,
+            }},
+            upsert=True,
+        )
+        try:
+            await send_email(
+                to=email,
+                subject="Váš kód na obnovenie hesla · PokeVault",
+                html=_reset_email_html(code),
+            )
+        except HTTPException:
+            # Never leak send failures to the caller in this generic-response flow.
+            logger.error("Password reset email failed to send")
+    return {"status": "ok"}
+
+
+@api.post("/auth/reset-password")
+async def auth_reset_password(body: ResetPasswordBody):
+    email = _normalize_email(body.email)
+    rec = await db.password_resets.find_one({"email": email}, {"_id": 0})
+    if not rec:
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+
+    exp = rec["expires_at"]
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp < datetime.now(timezone.utc):
+        await db.password_resets.delete_one({"email": email})
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+
+    if rec.get("attempts", 0) >= 5:
+        await db.password_resets.delete_one({"email": email})
+        raise HTTPException(status_code=429, detail="Too many attempts. Request a new code.")
+
+    if not _verify_password(body.code, rec.get("code_hash")):
+        await db.password_resets.update_one({"email": email}, {"$inc": {"attempts": 1}})
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+
+    now = datetime.now(timezone.utc)
+    await db.users.update_one(
+        {"email": email},
+        {"$set": {"password_hash": _hash_password(body.new_password), "last_login": now}},
+    )
+    await db.password_resets.delete_one({"email": email})
+    # Invalidate all existing sessions after a password change.
+    u = await db.users.find_one({"email": email}, {"_id": 0, "user_id": 1})
+    if u:
+        await db.user_sessions.delete_many({"user_id": u["user_id"]})
+    return {"status": "ok"}
+
+
+
 @api.get("/auth/me")
 async def auth_me(user: dict = Depends(get_current_user)):
     return {
@@ -2019,6 +2233,8 @@ async def _startup():
     await db.users.create_index("user_id", unique=True)
     await db.user_sessions.create_index("session_token", unique=True)
     await db.user_sessions.create_index("expires_at", expireAfterSeconds=0)
+    await db.password_resets.create_index("email", unique=True)
+    await db.password_resets.create_index("expires_at", expireAfterSeconds=0)
     await db.collection.create_index([("user_id", 1), ("card_id", 1)])
     await db.wishlist.create_index([("user_id", 1), ("card_id", 1)])
     await db.price_history.create_index([("card_id", 1), ("ts", -1)])

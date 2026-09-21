@@ -61,6 +61,22 @@ export const loginEmail = (email: string, password: string) =>
     body: JSON.stringify({ email, password }),
     auth: false,
   });
+export const forgotPassword = (email: string) =>
+  req<{ status: string }>("/api/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+    auth: false,
+  });
+export const resetPassword = (
+  email: string,
+  code: string,
+  new_password: string,
+) =>
+  req<{ status: string }>("/api/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ email, code, new_password }),
+    auth: false,
+  });
 export const me = () => req("/api/auth/me");
 export const logout = () => req("/api/auth/logout", { method: "POST" });
 

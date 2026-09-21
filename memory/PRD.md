@@ -53,3 +53,9 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
   - Frontend: AuthContext.loginWithPassword/registerWithPassword, api.loginEmail/registerEmail, rewritten app/login.tsx (email+password form, sign-in/create-account toggle, show/hide password, validation) with KeyboardProvider + KeyboardAwareScrollView (installed react-native-keyboard-controller). i18n keys added for en/sk/cs.
   - Seeded test account review@pokevault.app / ReviewPass123 (in test_credentials.md); used as Google Play "App access" reviewer login.
   - Verified: testing_agent iter 17 — 11/11 backend pass + frontend login→home flow pass.
+
+- 2026-06-02 (c): Forgot-password via email + new logo + catchier login copy.
+  - Backend: /api/auth/forgot-password (6-digit code, bcrypt-hashed in db.password_resets, 15-min TTL, generic response = no enumeration) + /api/auth/reset-password (wrong code 400 + attempts++, 5 attempts → 429, success updates password & invalidates all sessions). Emergent-managed Resend wired (EMERGENT_EMAIL_KEY + EMAIL_FROM_NAME=PokeVault in backend/.env), SK HTML email with the code, guardrail gate included.
+  - Frontend: src/components/Logo.tsx (vector Pokéball+vault mark) on login + forgot screens; app/forgot-password.tsx (email step → code+new-password step); login.tsx now shows Logo, "Forgot password?" link (sign-in only), and reset-success notice; headline changed to "Collect. Value. Trade." + market/social subtext. i18n keys added en/sk/cs.
+  - Provided Google Play privacy-policy URL: <backend>/api/privacy (preview URL works now; swap to production URL after Publish).
+  - Verified: testing_agent iter 18 — 9/9 backend + full UI reset flow pass. Test account review@pokevault.app / ReviewPass123.

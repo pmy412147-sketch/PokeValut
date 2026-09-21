@@ -1,0 +1,33 @@
+{
+  "summary": "Tested forgot/reset password feature end-to-end. Backend: 9/9 pytest cases pass in /app/backend/tests/test_forgot_password.py — POST /api/auth/forgot-password returns generic {status:ok} for both existing (creates db.password_resets doc with bcrypt code_hash, attempts=0, expires_at ~15min) and non-existent emails (no doc created; no account enumeration). Email integration to Emergent Resend proxy confirmed working: delivered@resend.dev returns HTTP 202 Accepted in backend logs; review@pokevault.app correctly returns 422 undeliverable_recipient (expected, swallowed). POST /api/auth/reset-password: wrong code → 400 with attempts++; 5 attempts → 429 and doc cleared; correct code → 200, old bearer token invalidated (401 on /api/auth/me), old password → 401, new password → 200. Register/login/me regression still working. Frontend (mobile viewport 390x844): login screen renders Logo (SVG), headline 'Collect. Value. Trade.', forgot-link visible only in sign-in mode (count=0 in sign-up), tapping login-forgot-link navigates to /forgot-password which also shows Logo. Entering email + tapping forgot-send-button advances to code step with forgot-code-input + forgot-new-password-input visible. Full UI reset (with code seeded in db.password_resets AFTER Send-code overwrote the doc) succeeded, redirected to /login?reset=1 and displayed login-reset-notice 'Password updated. You can sign in now.'. Password RESTORED to ReviewPass123 at end (verified 200 on /api/auth/login).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* style props", "issue": "Console warning (already reported in iteration_17): 'shadow*' style props are deprecated, use 'boxShadow'. Non-blocking, pre-existing."},
+      {"component": "props.pointerEvents", "issue": "Console warning (already reported in iteration_17): props.pointerEvents is deprecated, use style.pointerEvents. Non-blocking, pre-existing."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_forgot_password.py",
+    "/app/test_reports/pytest/iteration_18.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Backend forgot-password flow is well-designed: generic {status:ok} response prevents account enumeration; codes are bcrypt-hashed (never stored plaintext); 15-min expiry; 5-attempt lockout; email send failures are swallowed in the generic path so the caller can't infer whether the email was actually sent. All existing user_sessions are invalidated on successful reset, so old bearer tokens correctly 401 after reset — good session hygiene.",
+    "Email safety guardrails (_assert_safe_email in server.py) enforce https-only links, no forms/inputs, no credential asks — solid G2/G3 hardening.",
+    "Frontend api.forgotPassword swallows errors and still advances to code step — good UX (matches backend intent of generic response).",
+    "Minor: login-reset-notice is only shown when the params.reset query is present. Works, but a user who lands on /login?reset=1 and doesn't submit can leave the notice on screen indefinitely. Non-blocking."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_forgot_password.py"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Used seeded user review@pokevault.app / ReviewPass123. During the UI reset flow, temporarily seeded db.password_resets doc with bcrypt hash of '246810' AFTER the Send-code click (which overwrites the doc). Password was RESTORED to ReviewPass123 at test end (verified 200 login).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Forgot/reset password fully working end-to-end. Frontend testIDs: login-forgot-link, login-reset-notice, forgot-screen, forgot-back-button, forgot-email-input, forgot-send-button, forgot-notice, forgot-error, forgot-code-input, forgot-new-password-input, forgot-reset-button, forgot-back-link. Backend endpoints: POST /api/auth/forgot-password, POST /api/auth/reset-password. Note when testing UI reset flow: seeding a known code in db.password_resets must happen AFTER clicking forgot-send-button because that endpoint overwrites the doc with a fresh random hash. Always restore review@pokevault.app password to ReviewPass123 at the end (bcrypt.hashpw + user_sessions.delete_many). Email deliverability check: use delivered@resend.dev — the review@pokevault.app inbox is not a real deliverable mailbox and will return 422 undeliverable_recipient from the integrations proxy (expected).",
+  "rca_of_issue": "N/A — feature addition, no bugs found."
+}
