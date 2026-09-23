@@ -1,0 +1,28 @@
+{
+  "summary": "Regression smoke test after yarn.lock regeneration (removed package-lock.json, added yarn.lock). All 5 requested items verified. Backend: 6/6 pytest pass in /app/backend/tests/test_lockfile_smoke.py — GET /api/ (health), POST /api/auth/register (new smoketest user, session_token + user returned, no password_hash), POST /api/auth/login (seed review@pokevault.app / ReviewPass123), GET /api/sets (public, non-empty), GET /api/home (authed 200 dict payload, unauthed 401). Frontend on mobile viewport 390x844: /login rendered, tapped 'Create an account' toggle, filled smoketest+<rand>@example.com / Smoke Tester / Test1234, tapped Create account, URL redirected to /home with 'Hey, Smoke' + Portfolio empty-state + bottom tab bar (Home/Market/Scan/Collection/Profile). Zero pageerror events. Lockfile change did NOT break the running app.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_lockfile_smoke.py",
+    "/app/test_reports/pytest/iteration_20.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "yarn.lock present (323KB) at /app/frontend/yarn.lock; package-lock.json removed. packageManager remains yarn@1.22.22 — matches EAS expectation.",
+    "No application code was changed; regenerated lockfile only. Runtime dependencies resolved identically (Expo, React Native, expo-router)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_lockfile_smoke.py (new)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Reused existing seed user review@pokevault.app / ReviewPass123. Registered one throwaway smoketest+<rand>@example.com during UI test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Post-lockfile smoke test covered health, register, login, sets, home. All green. /app/backend/tests/test_lockfile_smoke.py is a compact regression suite; run with `pytest -o addopts='' backend/tests/test_lockfile_smoke.py -v` (disable xdist so pytest.module-level attrs work). Frontend login testIDs (unchanged): login-screen, login-email-input, login-name-input (sign-up only), login-password-input, login-submit-button, login-toggle-mode, login-error. After auth, router.replaces to /home rendering Portfolio empty-state.",
+  "rca_of_issue": "N/A — this was a build-config change verification (yarn.lock added, package-lock.json removed for EAS Android production build). App confirmed fully functional post-change."
+}

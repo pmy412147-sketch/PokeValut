@@ -146,6 +146,12 @@ app = FastAPI(title="PokeVault API")
 api = APIRouter(prefix="/api")
 
 
+@app.get("/health")
+async def health():
+    """Lightweight liveness probe used by the deployment health checks."""
+    return {"status": "ok"}
+
+
 # ==========================
 # Models
 # ==========================
