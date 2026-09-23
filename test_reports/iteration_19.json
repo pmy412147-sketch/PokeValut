@@ -1,0 +1,33 @@
+{
+  "summary": "Bug fix verified: Email registration and login now work end-to-end after EXPO_PUBLIC_BACKEND_URL was restored in /app/frontend/.env. Backend pytest (/app/backend/tests/test_auth_email.py) 11/11 pass in single-worker mode covering register (new user, duplicate, invalid email, short password), login (seed user, wrong password, non-existent email), /api/auth/me (with/without/invalid bearer) and /api/sets public regression. UI test on mobile viewport 390x844: tapped 'Create an account' toggle, filled email/name/password for a random uitester+<rand>@example.com, tapped Create account — no login-error was shown and URL redirected to /home (Portfolio 'Hey, UI' with empty-vault card and bottom tab bar visible). Then cleared storage, went back to /login, filled the same email + Test1234 in sign-in mode, tapped Sign in — again no error and redirected to /home. Zero pageerror events, only pre-existing non-blocking RN warnings (shadow*, props.pointerEvents, expo-notifications web listener). Also verified direct backend POST /api/auth/register returns 200 with session_token + user payload (no password_hash leakage). Note: xdist parallel run causes TestMe to fail because pytest.seed_token stored on the module is not shared across worker processes — this is a test-harness quirk, not a product bug.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* style props", "issue": "Non-blocking console warning: 'shadow*' style props are deprecated, use 'boxShadow'. Pre-existing, already reported in iterations 17-18."},
+      {"component": "props.pointerEvents", "issue": "Non-blocking console warning: props.pointerEvents is deprecated, use style.pointerEvents. Pre-existing, already reported in iterations 17-18."},
+      {"component": "expo-notifications (web)", "issue": "Warning: 'Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.' Non-blocking on web preview; expected."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_auth_email.py",
+    "/app/test_reports/pytest/iteration_19.xml"
+  ],
+  "action_items": [
+    "Optional: Make test_auth_email.py xdist-safe (avoid pytest.<attr> cross-test globals — use a module-level dict or a session fixture keyed by worker) OR add a pytest marker to force serial run. Currently pytest runs it with 2 workers by default and TestMe fails because seed_token from TestLogin lives in another process."
+  ],
+  "critical_code_review_comments": [
+    "Frontend AuthContext + login screen correctly handle both register and login: on success, useAuth's user state updates and login.tsx useEffect calls router.replace('/(tabs)/home'). Bug root cause was purely missing EXPO_PUBLIC_BACKEND_URL — no code change required.",
+    "/app/frontend/src/api/client.ts reads process.env.EXPO_PUBLIC_BACKEND_URL, so restoring the .env value and expo cache-restart fully resolves the 'Failed to fetch' issue.",
+    "Backend /api/auth/register + /api/auth/login return {session_token, user}; user payload correctly strips password_hash. Duplicate email → 400, invalid email → 400, short password → 400/422."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Re-registered seed user review@pokevault.app / ReviewPass123 (fresh DB after container clone). Also registered a one-off uitester+<rand>@example.com during UI verification.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Auth flow (register + login + /me) fully working end-to-end after .env restoration. Seed user: review@pokevault.app / ReviewPass123 (registered fresh this iteration). Frontend testIDs on /login: login-screen, login-email-input, login-name-input (sign-up only), login-password-input, login-toggle-visibility, login-error, login-submit-button, login-toggle-mode, login-forgot-link, login-reset-notice. After successful auth the app router.replaces to /(tabs)/home which renders 'Portfolio' with a 'Your vault is empty' empty-state and a bottom tab bar (Home/Market/Scan/Collection/Profile). When running backend/tests/test_auth_email.py locally, use `pytest -o addopts=''` to disable xdist parallel (default pytest.ini enables -n auto with loadscope, which breaks the shared pytest.seed_token trick between TestLogin and TestMe).",
+  "rca_of_issue": "Root cause of the reported 'Failed to fetch' during email registration: the frontend .env was missing after fresh clone, so EXPO_PUBLIC_BACKEND_URL was undefined and /app/frontend/src/api/client.ts issued fetch(undefined + '/api/auth/register') which the browser rejected with TypeError: Failed to fetch. Fix (already applied by main agent before this iteration): recreated /app/frontend/.env with EXPO_PUBLIC_BACKEND_URL + EXPO_PACKAGER_PROXY_URL + EXPO_PACKAGER_HOSTNAME pointing to the preview host, restarted expo with cache clear. Verified in this iteration: 11/11 backend auth tests pass and UI register+login both redirect to /home with no error."
+}

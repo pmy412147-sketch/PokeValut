@@ -41,6 +41,8 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const compact = mode === "signup";
+
   React.useEffect(() => {
     if (user) router.replace("/(tabs)/home");
   }, [user, router]);
@@ -89,30 +91,30 @@ export default function Login() {
         contentContainerStyle={[
           styles.scrollContent,
           {
-            paddingBottom: insets.bottom + spacing.lg,
-            paddingTop: insets.top + 84,
+            paddingBottom: insets.bottom + spacing.md,
+            paddingTop: insets.top + (compact ? 72 : 84),
           },
         ]}
         bottomOffset={24}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.copyBlock}>
+        <View style={[styles.copyBlock, compact && styles.copyBlockCompact]}>
           <Text
             style={[styles.headline, { fontFamily: typography.displayFamily }]}
           >
             {t("login_headline")}
           </Text>
-          <Text style={styles.sub}>{t("login_sub")}</Text>
+          {compact ? null : <Text style={styles.sub}>{t("login_sub")}</Text>}
         </View>
 
-        <View style={styles.form}>
+        <View style={[styles.form, compact && styles.formCompact]}>
           {params?.reset ? (
             <Text style={styles.notice} testID="login-reset-notice">
               {t("fp_done")}
             </Text>
           ) : null}
-          <View style={styles.inputWrap}>
+          <View style={[styles.inputWrap, compact && styles.inputWrapCompact]}>
             <Ionicons name="mail-outline" size={18} color={colors.muted} />
             <TextInput
               testID="login-email-input"
@@ -129,7 +131,7 @@ export default function Login() {
           </View>
 
           {mode === "signup" ? (
-            <View style={styles.inputWrap}>
+            <View style={[styles.inputWrap, compact && styles.inputWrapCompact]}>
               <Ionicons name="person-outline" size={18} color={colors.muted} />
               <TextInput
                 testID="login-name-input"
@@ -142,7 +144,7 @@ export default function Login() {
             </View>
           ) : null}
 
-          <View style={styles.inputWrap}>
+          <View style={[styles.inputWrap, compact && styles.inputWrapCompact]}>
             <Ionicons
               name="lock-closed-outline"
               size={18}
@@ -182,7 +184,7 @@ export default function Login() {
 
           <TouchableOpacity
             testID="login-submit-button"
-            style={styles.submit}
+            style={[styles.submit, compact && styles.submitCompact]}
             onPress={onSubmit}
             disabled={busy}
             activeOpacity={0.9}
@@ -282,6 +284,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
   },
   copyBlock: { marginBottom: spacing.lg },
+  copyBlockCompact: { marginBottom: spacing.sm },
   headline: {
     color: colors.onSurface,
     fontSize: 24,
@@ -296,6 +299,7 @@ const styles = StyleSheet.create({
     maxWidth: 340,
   },
   form: { gap: spacing.md },
+  formCompact: { gap: spacing.sm },
   inputWrap: {
     flexDirection: "row",
     alignItems: "center",
@@ -307,6 +311,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     height: 54,
   },
+  inputWrapCompact: { height: 48 },
   input: {
     flex: 1,
     color: colors.onSurface,
@@ -326,6 +331,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: spacing.xs,
   },
+  submitCompact: { height: 50, marginTop: 0 },
   submitText: {
     color: colors.onBrandPrimary,
     fontSize: 16,
