@@ -59,3 +59,11 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
   - Frontend: src/components/Logo.tsx (vector Pokéball+vault mark) on login + forgot screens; app/forgot-password.tsx (email step → code+new-password step); login.tsx now shows Logo, "Forgot password?" link (sign-in only), and reset-success notice; headline changed to "Collect. Value. Trade." + market/social subtext. i18n keys added en/sk/cs.
   - Provided Google Play privacy-policy URL: <backend>/api/privacy (preview URL works now; swap to production URL after Publish).
   - Verified: testing_agent iter 18 — 9/9 backend + full UI reset flow pass. Test account review@pokevault.app / ReviewPass123.
+
+---
+## Update — 2026-09-30 (Deployment build fix)
+- Fixed failing EAS Android deployment: error "No lockfile found in the project directory".
+- Root cause: frontend uses yarn (package.json `packageManager: yarn@1.22.22`) but repo had only `package-lock.json` and no `yarn.lock`; the deploy PRE_BUILD step deletes package-lock.json, leaving no lockfile for `eas build`.
+- Fix: generated `/app/frontend/yarn.lock` via `yarn install` and removed `package-lock.json` (avoids mixed-lockfile warning). yarn.lock is not gitignored, so it commits with the repo.
+- Also earlier this session: restored missing `frontend/.env` + `backend/.env`, installed missing backend deps (APScheduler, ImageHash, emergentintegrations==0.2.0).
+- Verified via testing_agent (iteration_21): backend health/auth/home OK, frontend login→home OK, no regression.

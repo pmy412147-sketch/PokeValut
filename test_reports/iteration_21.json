@@ -1,0 +1,28 @@
+{
+  "summary": "Post yarn.lock regeneration regression smoke — all 5 requested items PASS. Backend: 6/6 pytest in /app/backend/tests/test_lockfile_smoke.py — GET /api/ (service=pokevault, ok=true), POST /api/auth/register (creates user, returns session_token + user with no password_hash), POST /api/auth/login (seed user), GET /api/sets (public, non-empty), GET /api/home (authed 200, unauthed 401). Frontend on mobile viewport 390x844: /login rendered with testID login-screen, filled tester_pv@example.com / testpass123, tapped login-submit-button, URL redirected to /home rendering 'Hey, Tester' + 'Your vault is empty' + Portfolio + bottom tab bar (Home/Market/Scan/Collection/Profile). Zero pageerror / console errors. Lockfile change (yarn.lock added, package-lock.json removed) did NOT introduce any regression.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_lockfile_smoke.py",
+    "/app/test_reports/pytest/iteration_21.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "yarn.lock (323KB) present at /app/frontend/yarn.lock; no stray package-lock.json.",
+    "packageManager field remains yarn@1.22.22 in package.json — EAS build will find the lockfile now.",
+    "No application source was modified in this iteration; only the lockfile was regenerated in the prior fix.",
+    "Google sign-in shows 'not configured' (no GOOGLE_*_CLIENT_ID env) — expected per problem statement, not a bug."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Reused existing tester_pv@example.com / testpass123 from /app/memory/test_credentials.md. test_register_new inside pytest suite creates a throwaway smoketest+<rand>@example.com per run.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Compact regression suite at /app/backend/tests/test_lockfile_smoke.py — run with: pytest -o addopts='' backend/tests/test_lockfile_smoke.py -v. Frontend login testIDs unchanged: login-screen, login-email-input, login-password-input, login-submit-button, login-toggle-mode, login-error, login-name-input (sign-up only). After successful login router.replace navigates to /home.",
+  "rca_of_issue": "N/A — verification only. Confirmed EAS lockfile fix (yarn.lock generated, package-lock.json removed) has zero runtime impact on backend or frontend flows."
+}
