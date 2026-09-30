@@ -1,0 +1,33 @@
+{
+  "summary": "Frontend-only regression PASS after removing react-native-keyboard-controller. All 5 requested items verified on mobile viewport 390x844 against the preview URL. (1) /login renders testID login-screen with hero image + dark gradient + headline 'Collect. Value. Trade.' + login-email-input + login-password-input + login-submit-button all visible. (2) Filled tester_pv@example.com / testpass123, tapped login-submit-button, URL redirected to /home with 'Hey, Tester' + 'Portfolio' visible. (3) Tapping login-toggle-mode reveals login-name-input (sign-up mode). (4) /forgot-password renders forgot-screen with 'Reset your password' title + forgot-email-input + Send code button (forgot-send-button). (5) Inputs are focusable and content is scrollable — KeyboardAvoidingView + ScrollView combo works. Zero pageerror; only benign RNW deprecation warnings ('shadow*', 'props.pointerEvents') coming from third-party libs. Note: web preview cannot confirm the Android release-APK Fabric rendering bug — that requires a rebuilt APK on the user's device — but the preview auth flow shows no regression.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "package.json", "issue": "react-native-keyboard-controller 1.21.9 is still listed as a dependency but is no longer imported anywhere in /app/frontend/app or /app/frontend/src. Safe to remove from dependencies to shrink the native bundle and eliminate any stale autolinking of the module in the next Android build. Reference: /app/frontend/package.json"}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_lockfile_smoke.py (previous iteration, still valid)"
+  ],
+  "action_items": [
+    "Optional cleanup: remove 'react-native-keyboard-controller' from /app/frontend/package.json dependencies and re-run yarn to regenerate yarn.lock, then rebuild EAS Android APK. This guarantees the native module is not autolinked at all in the release build.",
+    "User must install a fresh Android APK build to verify the original blank-login-screen bug is fixed on-device — the web preview alone cannot exercise the Fabric release-build code path."
+  ],
+  "critical_code_review_comments": [
+    "login.tsx correctly uses KeyboardAvoidingView (behavior='padding' iOS only) wrapping a ScrollView with keyboardShouldPersistTaps='handled' — matches RN core recommendation.",
+    "forgot-password.tsx mirrors the same pattern — consistent.",
+    "_layout.tsx no longer wraps the tree with KeyboardProvider — confirmed.",
+    "All testIDs from the acceptance criteria are present and stable.",
+    "Google sign-in shows 'not configured' as documented — not a bug."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "not tested (frontend-only request)", "frontend": "100%"},
+  "seed_data_creation": "Reused existing tester_pv@example.com / testpass123 from /app/memory/test_credentials.md.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "KeyboardAwareScrollView migration verified in preview. If revisiting auth flows, use tester_pv@example.com / testpass123 and hit https://pokedex-vault-11.preview.emergentagent.com. Login testIDs: login-screen, login-email-input, login-password-input, login-submit-button, login-toggle-mode, login-name-input, login-forgot-link, login-error. Forgot-password testIDs: forgot-screen, forgot-email-input, forgot-send-button, forgot-back-button, forgot-code-input, forgot-new-password-input, forgot-reset-button. Note forgot-back-button is an Ionicon inside a TouchableOpacity — Playwright is_visible() returns False for it in RNW even though the arrow renders (visible in screenshot); use bounding_box or query_selector instead of is_visible for icon-only touchables.",
+  "rca_of_issue": "N/A — verification only. The user-reported bug (blank login on Android release APK with newArchEnabled=true) is a known react-native-keyboard-controller vs Fabric compatibility issue on RN 0.83+. Fix applied by main agent: swapped KeyboardAwareScrollView → RN core KeyboardAvoidingView+ScrollView in login.tsx and forgot-password.tsx, and removed KeyboardProvider from _layout.tsx. Preview regression check confirms no functional side-effect."
+}

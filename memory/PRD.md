@@ -67,3 +67,11 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
 - Fix: generated `/app/frontend/yarn.lock` via `yarn install` and removed `package-lock.json` (avoids mixed-lockfile warning). yarn.lock is not gitignored, so it commits with the repo.
 - Also earlier this session: restored missing `frontend/.env` + `backend/.env`, installed missing backend deps (APScheduler, ImageHash, emergentintegrations==0.2.0).
 - Verified via testing_agent (iteration_21): backend health/auth/home OK, frontend login→home OK, no regression.
+
+---
+## Update — 2026-09-30 (Blank login on Android APK fix)
+- Bug: on installed Android .APK build, login screen showed only the hero background + logo; the login FORM and gradient were invisible → user couldn't sign in.
+- Root cause: login.tsx & forgot-password.tsx used `KeyboardAwareScrollView` from `react-native-keyboard-controller` — a native module with a known bug rendering BLANK/zero-height content on Android RELEASE builds under the New Architecture (Fabric) on RN 0.83+ (this project: RN 0.86, newArchEnabled=true). Web preview always worked (keyboard-controller works on web), which is why it wasn't caught before.
+- Fix: replaced with React Native core `KeyboardAvoidingView` + `ScrollView` (same pattern already used by all other screens); removed `KeyboardProvider` from `app/_layout.tsx`; fully removed `react-native-keyboard-controller` from package.json + yarn.lock (no autolinking in next build).
+- Verified: testing_agent iteration_22 — auth flow (login, sign-up toggle, forgot-password, navigation to home) works with no regression in preview.
+- IMPORTANT: user must generate a NEW Android build (redeploy) to get the fix on-device; the currently installed APK has the old code.

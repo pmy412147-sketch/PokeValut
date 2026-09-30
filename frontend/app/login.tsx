@@ -7,11 +7,13 @@ import {
   TextInput,
   TouchableOpacity,
   ActivityIndicator,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 
 import { colors, spacing, radius } from "@/src/theme";
@@ -86,19 +88,22 @@ export default function Login() {
         <Text style={styles.brandLabel}>PokeVault</Text>
       </View>
 
-      <KeyboardAwareScrollView
+      <KeyboardAvoidingView
         style={styles.scroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingBottom: insets.bottom + spacing.md,
-            paddingTop: insets.top + (compact ? 72 : 84),
-          },
-        ]}
-        bottomOffset={24}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingBottom: insets.bottom + spacing.md,
+              paddingTop: insets.top + (compact ? 72 : 84),
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
         <View style={[styles.copyBlock, compact && styles.copyBlockCompact]}>
           <Text
             style={[styles.headline, { fontFamily: typography.displayFamily }]}
@@ -232,8 +237,9 @@ export default function Login() {
           <GoogleSignInButton />
         </View>
 
-        <Text style={styles.terms}>{t("login_terms")}</Text>
-      </KeyboardAwareScrollView>
+          <Text style={styles.terms}>{t("login_terms")}</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

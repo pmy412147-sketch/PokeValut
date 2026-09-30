@@ -5,7 +5,6 @@ import * as SplashScreen from "expo-splash-screen";
 import { LogBox, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { KeyboardProvider } from "react-native-keyboard-controller";
 import * as Notifications from "expo-notifications";
 import * as Linking from "expo-linking";
 
@@ -75,8 +74,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0C0C0C" }}>
-      <KeyboardProvider>
-        <SafeAreaProvider>
+      <SafeAreaProvider>
           <WebGoogleProvider>
             <AuthProvider>
               <LanguageProvider>
@@ -96,7 +94,6 @@ export default function RootLayout() {
             </AuthProvider>
           </WebGoogleProvider>
         </SafeAreaProvider>
-      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
