@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Image,
   TextInput,
   TouchableOpacity,
   ActivityIndicator,
@@ -17,14 +16,10 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
 import { colors, spacing, radius } from "@/src/theme";
-import { type as typography } from "@/src/theme/type";
 import { useAuth } from "@/src/context/AuthContext";
 import { useT } from "@/src/i18n";
 import GoogleSignInButton from "@/src/components/GoogleSignInButton";
 import Logo from "@/src/components/Logo";
-
-const HERO_IMG =
-  "https://images.pexels.com/photos/37743087/pexels-photo-37743087.png?auto=compress&cs=tinysrgb&dpr=2&h=1200&w=800";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -42,8 +37,6 @@ export default function Login() {
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const compact = mode === "signup";
 
   React.useEffect(() => {
     if (user) router.replace("/(tabs)/home");
@@ -76,168 +69,172 @@ export default function Login() {
 
   return (
     <View style={styles.container} testID="login-screen">
-      <Image source={{ uri: HERO_IMG }} style={styles.hero} resizeMode="cover" />
+      {/* Decorative background — pure gradient, no network image, always renders */}
       <LinearGradient
-        colors={["rgba(12,12,12,0.15)", "rgba(12,12,12,0.9)", "#0C0C0C"]}
+        colors={["#3B2405", "#140D02", "#0C0C0C"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0.6, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
 
-      {/* Brand pinned to the top */}
-      <View style={[styles.brandRow, { top: insets.top + spacing.md }]}>
-        <Logo size={26} />
-        <Text style={styles.brandLabel}>PokeVault</Text>
-      </View>
-
       <KeyboardAvoidingView
-        style={styles.scroll}
+        style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          style={styles.scroll}
+          style={styles.flex}
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingBottom: insets.bottom + spacing.md,
-              paddingTop: insets.top + (compact ? 72 : 84),
+              paddingTop: insets.top + spacing.xl,
+              paddingBottom: insets.bottom + spacing.xl,
             },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-        <View style={[styles.copyBlock, compact && styles.copyBlockCompact]}>
-          <Text
-            style={[styles.headline, { fontFamily: typography.displayFamily }]}
-          >
-            {t("login_headline")}
-          </Text>
-          {compact ? null : <Text style={styles.sub}>{t("login_sub")}</Text>}
-        </View>
-
-        <View style={[styles.form, compact && styles.formCompact]}>
-          {params?.reset ? (
-            <Text style={styles.notice} testID="login-reset-notice">
-              {t("fp_done")}
-            </Text>
-          ) : null}
-          <View style={[styles.inputWrap, compact && styles.inputWrapCompact]}>
-            <Ionicons name="mail-outline" size={18} color={colors.muted} />
-            <TextInput
-              testID="login-email-input"
-              style={styles.input}
-              placeholder={t("login_email")}
-              placeholderTextColor={colors.muted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              autoComplete="email"
-              value={email}
-              onChangeText={setEmail}
-            />
+          {/* Brand — normal flow so it never depends on absolute positioning */}
+          <View style={styles.brandRow} testID="login-brand">
+            <Logo size={26} />
+            <Text style={styles.brandLabel}>PokeVault</Text>
           </View>
 
-          {mode === "signup" ? (
-            <View style={[styles.inputWrap, compact && styles.inputWrapCompact]}>
-              <Ionicons name="person-outline" size={18} color={colors.muted} />
-              <TextInput
-                testID="login-name-input"
-                style={styles.input}
-                placeholder={t("login_name")}
-                placeholderTextColor={colors.muted}
-                value={name}
-                onChangeText={setName}
-              />
+          {/* Flexible spacer pushes the form toward the bottom, but if space
+              collapses on any device the content simply stacks under the brand
+              and stays fully visible. */}
+          <View style={styles.bottomBlock}>
+            <View style={styles.copyBlock}>
+              <Text style={styles.headline}>{t("login_headline")}</Text>
+              <Text style={styles.sub}>{t("login_sub")}</Text>
             </View>
-          ) : null}
 
-          <View style={[styles.inputWrap, compact && styles.inputWrapCompact]}>
-            <Ionicons
-              name="lock-closed-outline"
-              size={18}
-              color={colors.muted}
-            />
-            <TextInput
-              testID="login-password-input"
-              style={styles.input}
-              placeholder={t("login_password")}
-              placeholderTextColor={colors.muted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              secureTextEntry={!showPw}
-              value={password}
-              onChangeText={setPassword}
-              onSubmitEditing={onSubmit}
-              returnKeyType="go"
-            />
-            <TouchableOpacity
-              testID="login-toggle-visibility"
-              onPress={() => setShowPw((s) => !s)}
-              hitSlop={8}
-            >
-              <Ionicons
-                name={showPw ? "eye-off-outline" : "eye-outline"}
-                size={18}
-                color={colors.muted}
-              />
-            </TouchableOpacity>
+            <View style={styles.form}>
+              {params?.reset ? (
+                <Text style={styles.notice} testID="login-reset-notice">
+                  {t("fp_done")}
+                </Text>
+              ) : null}
+
+              <View style={styles.inputWrap}>
+                <Ionicons name="mail-outline" size={18} color={colors.muted} />
+                <TextInput
+                  testID="login-email-input"
+                  style={styles.input}
+                  placeholder={t("login_email")}
+                  placeholderTextColor={colors.muted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  value={email}
+                  onChangeText={setEmail}
+                />
+              </View>
+
+              {mode === "signup" ? (
+                <View style={styles.inputWrap}>
+                  <Ionicons name="person-outline" size={18} color={colors.muted} />
+                  <TextInput
+                    testID="login-name-input"
+                    style={styles.input}
+                    placeholder={t("login_name")}
+                    placeholderTextColor={colors.muted}
+                    value={name}
+                    onChangeText={setName}
+                  />
+                </View>
+              ) : null}
+
+              <View style={styles.inputWrap}>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={18}
+                  color={colors.muted}
+                />
+                <TextInput
+                  testID="login-password-input"
+                  style={styles.input}
+                  placeholder={t("login_password")}
+                  placeholderTextColor={colors.muted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  secureTextEntry={!showPw}
+                  value={password}
+                  onChangeText={setPassword}
+                  onSubmitEditing={onSubmit}
+                  returnKeyType="go"
+                />
+                <TouchableOpacity
+                  testID="login-toggle-visibility"
+                  onPress={() => setShowPw((s) => !s)}
+                  hitSlop={8}
+                >
+                  <Ionicons
+                    name={showPw ? "eye-off-outline" : "eye-outline"}
+                    size={18}
+                    color={colors.muted}
+                  />
+                </TouchableOpacity>
+              </View>
+
+              {error ? (
+                <Text style={styles.error} testID="login-error">
+                  {error}
+                </Text>
+              ) : null}
+
+              <TouchableOpacity
+                testID="login-submit-button"
+                style={styles.submit}
+                onPress={onSubmit}
+                disabled={busy}
+                activeOpacity={0.9}
+              >
+                {busy ? (
+                  <ActivityIndicator color={colors.onBrandPrimary} />
+                ) : (
+                  <Text style={styles.submitText}>
+                    {mode === "signin" ? t("login_signin") : t("login_signup")}
+                  </Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                testID="login-toggle-mode"
+                onPress={() => {
+                  setMode((m) => (m === "signin" ? "signup" : "signin"));
+                  setError(null);
+                }}
+                style={styles.toggle}
+              >
+                <Text style={styles.toggleText}>
+                  {mode === "signin"
+                    ? t("login_no_account")
+                    : t("login_have_account")}
+                </Text>
+              </TouchableOpacity>
+
+              {mode === "signin" ? (
+                <TouchableOpacity
+                  testID="login-forgot-link"
+                  onPress={() => router.push("/forgot-password")}
+                  style={styles.forgot}
+                >
+                  <Text style={styles.forgotText}>{t("login_forgot")}</Text>
+                </TouchableOpacity>
+              ) : null}
+
+              <View style={styles.dividerRow}>
+                <View style={styles.divider} />
+                <Text style={styles.dividerText}>{t("login_or")}</Text>
+                <View style={styles.divider} />
+              </View>
+
+              <GoogleSignInButton />
+
+              <Text style={styles.terms}>{t("login_terms")}</Text>
+            </View>
           </View>
-
-          {error ? (
-            <Text style={styles.error} testID="login-error">
-              {error}
-            </Text>
-          ) : null}
-
-          <TouchableOpacity
-            testID="login-submit-button"
-            style={[styles.submit, compact && styles.submitCompact]}
-            onPress={onSubmit}
-            disabled={busy}
-            activeOpacity={0.9}
-          >
-            {busy ? (
-              <ActivityIndicator color={colors.onBrandPrimary} />
-            ) : (
-              <Text style={styles.submitText}>
-                {mode === "signin" ? t("login_signin") : t("login_signup")}
-              </Text>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            testID="login-toggle-mode"
-            onPress={() => {
-              setMode((m) => (m === "signin" ? "signup" : "signin"));
-              setError(null);
-            }}
-            style={styles.toggle}
-          >
-            <Text style={styles.toggleText}>
-              {mode === "signin"
-                ? t("login_no_account")
-                : t("login_have_account")}
-            </Text>
-          </TouchableOpacity>
-
-          {mode === "signin" ? (
-            <TouchableOpacity
-              testID="login-forgot-link"
-              onPress={() => router.push("/forgot-password")}
-              style={styles.forgot}
-            >
-              <Text style={styles.forgotText}>{t("login_forgot")}</Text>
-            </TouchableOpacity>
-          ) : null}
-
-          <View style={styles.dividerRow}>
-            <View style={styles.divider} />
-            <Text style={styles.dividerText}>{t("login_or")}</Text>
-            <View style={styles.divider} />
-          </View>
-
-          <GoogleSignInButton />
-        </View>
-
-          <Text style={styles.terms}>{t("login_terms")}</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -246,35 +243,15 @@ export default function Login() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.surface },
-  hero: {
-    ...StyleSheet.absoluteFillObject,
-    width: "100%",
-    height: "100%",
+  flex: { flex: 1 },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.xl,
   },
   brandRow: {
-    position: "absolute",
-    left: spacing.xl,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    zIndex: 2,
-  },
-  brandDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.brand,
-  },
-  notice: {
-    color: colors.success,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  forgot: { alignItems: "center", paddingTop: spacing.xs },
-  forgotText: {
-    color: colors.brand,
-    fontSize: 13,
-    fontWeight: "600",
   },
   brandLabel: {
     color: colors.onSurface,
@@ -283,20 +260,20 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     fontWeight: "600",
   },
-  scroll: { flex: 1, backgroundColor: "transparent" },
-  scrollContent: {
+  // Takes the remaining vertical space and anchors the form near the bottom.
+  // If the space is zero on some device, content still flows and stays visible.
+  bottomBlock: {
     flexGrow: 1,
     justifyContent: "flex-end",
-    paddingHorizontal: spacing.xl,
+    marginTop: spacing.xxl,
   },
   copyBlock: { marginBottom: spacing.lg },
-  copyBlockCompact: { marginBottom: spacing.sm },
   headline: {
     color: colors.onSurface,
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 26,
+    lineHeight: 32,
     marginBottom: spacing.sm,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   sub: {
     color: colors.onSurfaceSecondary,
@@ -305,19 +282,22 @@ const styles = StyleSheet.create({
     maxWidth: 340,
   },
   form: { gap: spacing.md },
-  formCompact: { gap: spacing.sm },
+  notice: {
+    color: colors.success,
+    fontSize: 13,
+    lineHeight: 18,
+  },
   inputWrap: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    backgroundColor: "rgba(23,23,23,0.85)",
+    backgroundColor: "rgba(23,23,23,0.9)",
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
     paddingHorizontal: spacing.lg,
     height: 54,
   },
-  inputWrapCompact: { height: 48 },
   input: {
     flex: 1,
     color: colors.onSurface,
@@ -337,7 +317,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: spacing.xs,
   },
-  submitCompact: { height: 50, marginTop: 0 },
   submitText: {
     color: colors.onBrandPrimary,
     fontSize: 16,
@@ -347,6 +326,12 @@ const styles = StyleSheet.create({
   toggleText: {
     color: colors.onSurfaceSecondary,
     fontSize: 14,
+    fontWeight: "600",
+  },
+  forgot: { alignItems: "center", paddingTop: spacing.xs },
+  forgotText: {
+    color: colors.brand,
+    fontSize: 13,
     fontWeight: "600",
   },
   dividerRow: {
