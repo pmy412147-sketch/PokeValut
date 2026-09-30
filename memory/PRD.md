@@ -75,3 +75,12 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
 - Fix: replaced with React Native core `KeyboardAvoidingView` + `ScrollView` (same pattern already used by all other screens); removed `KeyboardProvider` from `app/_layout.tsx`; fully removed `react-native-keyboard-controller` from package.json + yarn.lock (no autolinking in next build).
 - Verified: testing_agent iteration_22 — auth flow (login, sign-up toggle, forgot-password, navigation to home) works with no regression in preview.
 - IMPORTANT: user must generate a NEW Android build (redeploy) to get the fix on-device; the currently installed APK has the old code.
+
+
+## Update (2026-06) — Prázdna prihlasovacia obrazovka v Android APK
+- Symptóm: po Android builde sa na `/login` zobrazí len pozadie + logo POKEVAULT, chýba formulár. V preview/prehliadači funguje.
+- Root cause (potvrdené): starý APK bol zbuildovaný s knižnicou `react-native-keyboard-controller` (`KeyboardAwareScrollView`), ktorá v release Android builde (Fabric/newArch) vykreslí obsah ako neviditeľný. Brand + hero sú `position:absolute`, preto sa zobrazia; formulár bol vo vnútri problémového scrollu.
+- Stav kódu: knižnica je úplne odstránená (package.json, node_modules, importy). `login.tsx` aj `forgot-password.tsx` používajú štandardný `KeyboardAvoidingView + ScrollView`. Overené v preview — formulár sa vykresľuje.
+- Pridané: root-level `ErrorBoundary` (`src/components/ErrorBoundary.tsx`) wrapnutý v `app/_layout.tsx` — akákoľvek budúca render chyba v release builde sa teraz zobrazí ako čitateľná hláška namiesto prázdnej obrazovky.
+- AKCIA PRE POUŽÍVATEĽA: nainštalovaný APK má stále starý kód — treba vygenerovať NOVÝ Android build a nainštalovať ho.
+

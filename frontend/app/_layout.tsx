@@ -9,6 +9,7 @@ import * as Notifications from "expo-notifications";
 import * as Linking from "expo-linking";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
+import ErrorBoundary from "@/src/components/ErrorBoundary";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { WebGoogleProvider } from "@/src/auth/WebGoogleProvider";
 import { CurrencyProvider } from "@/src/context/CurrencyContext";
@@ -75,6 +76,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0C0C0C" }}>
       <SafeAreaProvider>
+        <ErrorBoundary>
           <WebGoogleProvider>
             <AuthProvider>
               <LanguageProvider>
@@ -93,7 +95,8 @@ export default function RootLayout() {
               </LanguageProvider>
             </AuthProvider>
           </WebGoogleProvider>
-        </SafeAreaProvider>
+        </ErrorBoundary>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
