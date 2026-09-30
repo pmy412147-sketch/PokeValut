@@ -84,3 +84,9 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
 - Pridané: root-level `ErrorBoundary` (`src/components/ErrorBoundary.tsx`) wrapnutý v `app/_layout.tsx` — akákoľvek budúca render chyba v release builde sa teraz zobrazí ako čitateľná hláška namiesto prázdnej obrazovky.
 - AKCIA PRE POUŽÍVATEĽA: nainštalovaný APK má stále starý kód — treba vygenerovať NOVÝ Android build a nainštalovať ho.
 
+
+## Update (2026-06) — Čierna obrazovka na login v Android builde (robustný prepis)
+- Symptóm: v Android release builde login ukázal len brand na čiernom pozadí, formulár chýbal (v preview OK).
+- Príčina: (1) remote hero Image z Pexels sa na zariadení nenačítal → čierna; (2) ScrollView mal contentContainerStyle s flexGrow:1 + justifyContent:flex-end, čo na Android release zkolabovalo na nulovú výšku → formulár neviditeľný.
+- Oprava: app/login.tsx prepísaný — pozadie je LinearGradient (žiadny network image), obsah je v normálnom toku (brand hore, formulár v bottomBlock). Aj keby flex priestor zkolaboval, obsah sa naskladá pod brand a zostane viditeľný. Dizajn-nezávislé a robustné.
+- Commit: 8aee328. Overené testing agentom (7/7 scenárov). yarn.lock commitnutý (75a0aed) pre EAS build.
