@@ -7,9 +7,8 @@ import {
   TextInput,
   TouchableOpacity,
   Image,
-  Platform,
-  KeyboardAvoidingView,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -101,8 +100,8 @@ export default function Thread() {
       </SafeAreaView>
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+        behavior="translate-with-padding"
+        keyboardVerticalOffset={0}
         style={{ flex: 1 }}
       >
         <FlatList

@@ -1,0 +1,22 @@
+{
+  "summary": "Frontend-only re-verification of /welcome-language after removing the large hero flag AND the Pocket wordmark, keeping only the square app-icon logo (pocket-mark.png, 104x104) above the greeting. All 5 acceptance criteria PASS. DOM inspection confirms exactly ONE image above the greeting and its src is pocket-mark.png (no flag). The three language rows (lang-option-en/sk/cs) still render their respective GB/SK/CZ flag PNGs. Greeting swap works: EN 'Welcome to Pocket!', SK 'Vitaj v Pocket!', CS 'Vítej v Pocket!'. Selected row shows the amber border + check indicator. continue-btn fires onContinue and navigates away (lands on /login because no auth token present in web preview — expected auth-guard behavior, not a regression). No red screen / error boundary.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_26.json"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "welcome-language.tsx is clean (185 lines). Hero now renders only <Image source=pocket-mark.png 104x104> + greeting + sub. No stray wordmark/flag references remain in the hero block."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "100%"},
+  "seed_data_creation": "none",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Welcome-language screen now has only the square Pocket app-icon logo (pocket-mark.png) above the greeting. If future changes revisit the hero, verify exactly 1 image sits above the greeting node and its src contains 'pocket-mark'. Three language rows must each have their own flag PNG (gb/sk/cz).",
+  "rca_of_issue": "n/a — no bug; verification task only."
+}

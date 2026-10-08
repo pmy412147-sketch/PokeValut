@@ -8,9 +8,8 @@ import {
   ScrollView,
   Image,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -122,11 +121,12 @@ export default function NewPost() {
           </TouchableOpacity>
         </View>
       </SafeAreaView>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView
-          contentContainerStyle={{ padding: spacing.xl, gap: spacing.lg, paddingBottom: 80 + insets.bottom }}
-          keyboardShouldPersistTaps="handled"
-        >
+      <KeyboardAwareScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: spacing.xl, gap: spacing.lg, paddingBottom: 80 + insets.bottom }}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={24}
+      >
           <TextInput
             testID="post-text-input"
             value={text}
@@ -217,8 +217,7 @@ export default function NewPost() {
               ))}
             </View>
           ) : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
 
       <SafeAreaView edges={["bottom"]} style={styles.toolbar}>
         <TouchableOpacity onPress={pickImage} style={styles.toolBtn} testID="attach-image">

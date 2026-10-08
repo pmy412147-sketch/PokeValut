@@ -1,0 +1,25 @@
+{
+  "summary": "Frontend-only verification of (1) keyboard-controller migration on chat + comment + 5 form screens, (2) new /welcome-language screen with Pocket branding and real flag images, (3) /login rebrand to Pocket. All 7 targets render without red-screen on web preview (390x844). Welcome-language: Pocket wordmark loads (927x351 natural), large hero flag swaps per selection (GB->SK->CZ), greeting text correctly switches between 'Welcome to Pocket!' / 'Vitaj v Pocket!' / 'Vítej v Pocket!', 3 language rows each show real PNG flag images, selecting applies amber border + checkmark, Continue navigates away (routes through /login because the user is logged out at that moment, which is the expected auth guard behavior). Login: Pocket wordmark renders, headline 'Sbírej. Oceňuj. Obchoduj.' (Czech because last-selected language persists) shows 'Oceňuj.' in amber (2nd word), everything fits on 390x844 without scroll; sign-in with review@pocket.app / ReviewPass123 succeeds and lands on /home. Chat: /thread/[id] renders with 'Write a message…' composer (1 TextInput) and no crash. Post detail: real /post/post_3f2a85c79e57 shows [data-testid=\"comment-input\"] TEXTAREA with placeholder 'Write a comment…', accepts typed text. Forms (post/new, listing/new, trade/new, edit-profile, forgot-password): all render with the expected number of inputs, no error-boundary trigger, inputs accept typed text and Submit/Save/Post buttons are present. KeyboardProvider at root _layout.tsx did not break boot — app boots and auth-redirect flow still functions. NOTE: actual keyboard-overlap behavior cannot be verified on web preview (per request), only render / no-crash / typing.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_25.json"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "welcome-language.tsx cleanly uses expo-image + local require() for pocket-wordmark.png and flags/gb|sk|cz.png — all assets exist under /app/frontend/assets/images and loaded with correct natural dimensions on web.",
+    "_layout.tsx: KeyboardProvider wraps SafeAreaProvider at the outer level — correct per react-native-keyboard-controller docs. Order (GestureHandlerRootView > KeyboardProvider > SafeAreaProvider > ErrorBoundary > providers > Stack) is sound.",
+    "Chat/comment screens import KeyboardAvoidingView from 'react-native-keyboard-controller' (not stock RN) — correct for the library's behavior='translate-with-padding'.",
+    "Form screens correctly swapped outer ScrollView+KeyboardAvoidingView to the library's KeyboardAwareScrollView — single source of scroll/keyboard offset, which is the recommended pattern.",
+    "Non-blocking: Expo Web still logs the usual RN-Web deprecations (shadow* -> boxShadow, pointerEvents prop -> style.pointerEvents). Pre-existing, not caused by this iteration."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (not tested per request)", "frontend": "100% (all 6 target flows verified)"},
+  "seed_data_creation": "None. Used existing review@pocket.app account for all authenticated flows.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Keyboard-overlap behavior itself (keyboard sliding up and NOT covering the TextInput) cannot be exercised on web preview — Playwright on Chromium does not render a soft keyboard. Only crash-resistance, render, text-acceptance, and submit-button presence were verified for the keyboard-controller migration. If the user reports a residual overlap bug on Android/iOS release build, that must be verified on-device or with Expo Go on a physical device."
+}

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Pressable } from "react-native";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -10,10 +11,21 @@ import { type as typography } from "@/src/theme/type";
 import { useT } from "@/src/i18n";
 import { Lang } from "@/src/i18n/translations";
 
-const LANGS: { code: Lang; label: string; native: string; flag: string; greeting: string }[] = [
-  { code: "en", label: "English",  native: "English",   flag: "🇬🇧", greeting: "Welcome to PokéVault!" },
-  { code: "sk", label: "Slovak",   native: "Slovenčina", flag: "🇸🇰", greeting: "Vitaj v PokéVaulte!" },
-  { code: "cs", label: "Czech",    native: "Čeština",    flag: "🇨🇿", greeting: "Vítej v PokéVaultu!" },
+const FLAGS: Record<Lang, any> = {
+  en: require("@/assets/images/flags/gb.png"),
+  sk: require("@/assets/images/flags/sk.png"),
+  cs: require("@/assets/images/flags/cz.png"),
+};
+
+const LANGS: {
+  code: Lang;
+  label: string;
+  native: string;
+  greeting: string;
+}[] = [
+  { code: "en", label: "English", native: "English", greeting: "Welcome to Pocket!" },
+  { code: "sk", label: "Slovak", native: "Slovenčina", greeting: "Vitaj v Pocket!" },
+  { code: "cs", label: "Czech", native: "Čeština", greeting: "Vítej v Pocket!" },
 ];
 
 export default function WelcomeLanguage() {
@@ -34,7 +46,12 @@ export default function WelcomeLanguage() {
     <SafeAreaView style={styles.container} testID="welcome-language">
       <View style={styles.content}>
         <View style={styles.hero}>
-          <Text style={styles.flag}>{active.flag}</Text>
+          <Image
+            source={require("@/assets/images/pocket-mark.png")}
+            style={styles.logo}
+            contentFit="contain"
+            transition={150}
+          />
           <Text style={[styles.greeting, { fontFamily: typography.displayFamily }]}>
             {active.greeting}
           </Text>
@@ -58,7 +75,7 @@ export default function WelcomeLanguage() {
                 ]}
                 testID={`lang-option-${l.code}`}
               >
-                <Text style={styles.rowFlag}>{l.flag}</Text>
+                <Image source={FLAGS[l.code]} style={styles.rowFlag} contentFit="cover" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowNative}>{l.native}</Text>
                   <Text style={styles.rowLabel}>{l.label}</Text>
@@ -95,10 +112,13 @@ const styles = StyleSheet.create({
   },
   hero: {
     alignItems: "center",
-    marginTop: spacing.xl * 2,
+    marginTop: spacing.xxl,
     gap: spacing.md,
   },
-  flag: { fontSize: 72 },
+  logo: {
+    width: 104,
+    height: 104,
+  },
   greeting: {
     color: colors.onSurface,
     fontSize: 26,
@@ -125,7 +145,13 @@ const styles = StyleSheet.create({
     borderColor: colors.brand,
     backgroundColor: "rgba(245,158,11,0.08)",
   },
-  rowFlag: { fontSize: 32 },
+  rowFlag: {
+    width: 40,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   rowNative: { color: colors.onSurface, fontSize: 17, fontWeight: "700" },
   rowLabel: { color: colors.onSurfaceSecondary, fontSize: 12, marginTop: 2 },
   radio: {

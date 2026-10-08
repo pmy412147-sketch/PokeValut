@@ -5,12 +5,10 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  ScrollView,
   Image,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -101,11 +99,12 @@ export default function NewListing() {
           <View style={{ width: 40 }} />
         </View>
       </SafeAreaView>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView
-          contentContainerStyle={{ padding: spacing.xl, paddingBottom: 120 + insets.bottom, gap: spacing.lg }}
-          keyboardShouldPersistTaps="handled"
-        >
+      <KeyboardAwareScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: spacing.xl, paddingBottom: 120 + insets.bottom, gap: spacing.lg }}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={24}
+      >
           {card ? (
             <View style={styles.cardCard}>
               {card.image ? (
@@ -208,8 +207,7 @@ export default function NewListing() {
               testID="listing-desc"
             />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
 
       <SafeAreaView edges={["bottom"]} style={styles.footer}>
         <TouchableOpacity

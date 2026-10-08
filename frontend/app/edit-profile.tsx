@@ -5,12 +5,10 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  ScrollView,
   Image,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -103,11 +101,12 @@ export default function EditProfile() {
         </View>
       </SafeAreaView>
 
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView
-          contentContainerStyle={{ padding: spacing.xl, paddingBottom: 80 + insets.bottom, gap: spacing.lg }}
-          keyboardShouldPersistTaps="handled"
-        >
+      <KeyboardAwareScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: spacing.xl, paddingBottom: 80 + insets.bottom, gap: spacing.lg }}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={24}
+      >
           <View>
             <Text style={styles.fieldLabel}>{t("ep_handle")}</Text>
             <View style={styles.handleWrap}>
@@ -189,8 +188,7 @@ export default function EditProfile() {
               </>
             ) : null}
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
     </View>
   );
 }
