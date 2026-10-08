@@ -522,7 +522,7 @@ export default function Profile() {
             testID="logout-button"
           />
         </View>
-        <Text style={styles.foot}>PokeVault · v1.0.0</Text>
+        <Text style={styles.foot}>Pocket · v1.0.0</Text>
       </ScrollView>
     </View>
   );

@@ -11,6 +11,7 @@ import {
   Platform,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,7 +20,6 @@ import { colors, spacing, radius } from "@/src/theme";
 import { useAuth } from "@/src/context/AuthContext";
 import { useT } from "@/src/i18n";
 import GoogleSignInButton from "@/src/components/GoogleSignInButton";
-import Logo from "@/src/components/Logo";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -93,10 +93,15 @@ export default function Login() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Brand — normal flow so it never depends on absolute positioning */}
+          {/* Brand — Pocket wordmark, normal flow so it never depends on
+              absolute positioning */}
           <View style={styles.brandRow} testID="login-brand">
-            <Logo size={26} />
-            <Text style={styles.brandLabel}>PokeVault</Text>
+            <Image
+              source={require("@/assets/images/pocket-wordmark.png")}
+              style={styles.wordmark}
+              contentFit="contain"
+              transition={150}
+            />
           </View>
 
           {/* Flexible spacer pushes the form toward the bottom, but if space
@@ -104,7 +109,19 @@ export default function Login() {
               and stays fully visible. */}
           <View style={styles.bottomBlock}>
             <View style={styles.copyBlock}>
-              <Text style={styles.headline}>{t("login_headline")}</Text>
+              <Text style={styles.headline}>
+                {t("login_headline")
+                  .split(" ")
+                  .map((word, i, arr) => (
+                    <Text
+                      key={`${word}-${i}`}
+                      style={i === 1 ? styles.headlineAccent : undefined}
+                    >
+                      {word}
+                      {i < arr.length - 1 ? " " : ""}
+                    </Text>
+                  ))}
+              </Text>
               <Text style={styles.sub}>{t("login_sub")}</Text>
             </View>
 
@@ -253,6 +270,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
+  wordmark: {
+    width: 132,
+    height: 50,
+  },
   brandLabel: {
     color: colors.onSurface,
     fontSize: 14,
@@ -265,20 +286,24 @@ const styles = StyleSheet.create({
   bottomBlock: {
     flexGrow: 1,
     justifyContent: "flex-end",
-    marginTop: spacing.xxl,
+    marginTop: spacing.lg,
   },
-  copyBlock: { marginBottom: spacing.lg },
+  copyBlock: { marginBottom: spacing.md },
   headline: {
     color: colors.onSurface,
-    fontSize: 26,
-    lineHeight: 32,
-    marginBottom: spacing.sm,
+    fontSize: 24,
+    lineHeight: 29,
+    marginBottom: spacing.xs,
     fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  headlineAccent: {
+    color: colors.brand,
   },
   sub: {
     color: colors.onSurfaceSecondary,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
     maxWidth: 340,
   },
   form: { gap: spacing.md },

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "PokeVault",
+    "name": "Pocket",
     "slug": "frontend",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -19,7 +19,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#0C0C0C"
+        "backgroundColor": "#111C2E"
       },
       "edgeToEdgeEnabled": true,
       "package": "com.emergent.pokemoncardtracker.b3hhf2",
@@ -42,19 +42,19 @@
           "image": "./assets/images/splash-image.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#0C0C0C"
+          "backgroundColor": "#111C2E"
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "PokeVault needs your camera to scan Pok\u00e9mon cards."
+          "cameraPermission": "Pocket needs your camera to scan Pok\u00e9mon cards."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "PokeVault needs access to pick a card photo."
+          "photosPermission": "Pocket needs access to pick a card photo."
         }
       ],
       "expo-notifications",

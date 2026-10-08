@@ -29,7 +29,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
     if (!this.state.hasError) return this.props.children;
     return (
       <View style={styles.container} testID="app-error-boundary">
-        <Text style={styles.title}>PokeVault hit a snag</Text>
+        <Text style={styles.title}>Pocket hit a snag</Text>
         <Text style={styles.message}>{this.state.message}</Text>
         <TouchableOpacity
           testID="error-retry-button"

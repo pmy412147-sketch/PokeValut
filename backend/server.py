@@ -1,4 +1,4 @@
-"""PokeVault backend - Pokemon card tracker with AI recognition and market prices."""
+"""Pocket backend - Pokemon card tracker with AI recognition and market prices."""
 import os
 import uuid
 import json
@@ -142,7 +142,7 @@ async def _tcgdex_get_with_retry(path: str, *, params: Optional[dict] = None, re
 # In-memory FX cache (refreshed every 6h)
 _fx_cache: dict = {"ts": None, "rates": {"EUR": 1.0, "USD": 1.08, "GBP": 0.86}}
 
-app = FastAPI(title="PokeVault API")
+app = FastAPI(title="Pocket API")
 api = APIRouter(prefix="/api")
 
 
@@ -521,7 +521,7 @@ import ipaddress as _ipaddress
 
 EMAIL_BASE_URL = "https://integrations.emergentagent.com"
 EMAIL_KEY = os.environ.get("EMERGENT_EMAIL_KEY", "")
-EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "PokeVault")
+EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "Pocket")
 
 _SHORTENERS = ("bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "goo.gl", "rebrand.ly")
 _CRED_ASK = ("reply with your password", "reply with the code", "send your password", "cvv",
@@ -624,12 +624,12 @@ def _reset_email_html(code: str) -> str:
         'border-radius:16px;overflow:hidden">'
         '<tr><td style="padding:28px 32px 8px">'
         '<p style="color:#F59E0B;font-size:13px;letter-spacing:2px;text-transform:uppercase;'
-        'margin:0 0 4px;font-weight:bold">PokeVault</p>'
+        'margin:0 0 4px;font-weight:bold">Pocket</p>'
         '<h1 style="color:#F5F5F5;font-size:22px;margin:8px 0 0">Obnovenie hesla</h1>'
         '</td></tr>'
         '<tr><td style="padding:8px 32px 0">'
         '<p style="color:#A3A3A3;font-size:15px;line-height:22px;margin:0">'
-        'Zadaj tento kód v aplikácii PokeVault pre nastavenie nového hesla. '
+        'Zadaj tento kód v aplikácii Pocket pre nastavenie nového hesla. '
         'Platí 15 minút.</p>'
         '</td></tr>'
         '<tr><td style="padding:20px 32px">'
@@ -641,7 +641,7 @@ def _reset_email_html(code: str) -> str:
         '<tr><td style="padding:0 32px 28px">'
         '<p style="color:#737373;font-size:12px;line-height:18px;margin:0">'
         'Ak si obnovenie hesla nevyžiadal(a), tento e-mail ignoruj &ndash; tvoje heslo '
-        'zostane nezmenené. PokeVault ťa nikdy nepožiada o heslo e-mailom.</p>'
+        'zostane nezmenené. Pocket ťa nikdy nepožiada o heslo e-mailom.</p>'
         '</td></tr>'
         '</table></td></tr></table>'
     )
@@ -680,7 +680,7 @@ async def auth_forgot_password(body: ForgotPasswordBody):
         try:
             await send_email(
                 to=email,
-                subject="Váš kód na obnovenie hesla · PokeVault",
+                subject="Váš kód na obnovenie hesla · Pocket",
                 html=_reset_email_html(code),
             )
         except HTTPException:
@@ -2052,7 +2052,7 @@ async def send_message(body: MessageBody, user: dict = Depends(get_current_user)
     await send_push(
         recipients=[body.to_user_id],
         data={
-            "title": f"New message from {user.get('name') or 'PokeVault user'}",
+            "title": f"New message from {user.get('name') or 'Pocket user'}",
             "message": body.text[:120],
             "action_url": f"/thread/{user['user_id']}",
         },
@@ -3582,11 +3582,11 @@ _LEGAL_CSS = """
 async def privacy_policy():
     html = f"""<!doctype html><html lang="sk"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PokeVault — Zásady ochrany súkromia</title>{_LEGAL_CSS}</head><body>
+<title>Pocket — Zásady ochrany súkromia</title>{_LEGAL_CSS}</head><body>
 <h1>Zásady ochrany súkromia</h1>
-<p class="muted">Aplikácia: <strong>PokeVault</strong> · Naposledy aktualizované: 2. jún 2026</p>
+<p class="muted">Aplikácia: <strong>Pocket</strong> · Naposledy aktualizované: 2. jún 2026</p>
 
-<p>Tieto zásady vysvetľujú, aké údaje aplikácia PokeVault ("aplikácia", "my")
+<p>Tieto zásady vysvetľujú, aké údaje aplikácia Pocket ("aplikácia", "my")
 spracúva a ako ich používame. Používaním aplikácie súhlasíte s týmito zásadami.</p>
 
 <h2>1. Aké údaje spracúvame</h2>
@@ -3629,7 +3629,7 @@ na e-maile uvedenom nižšie.</p>
 <p>V prípade otázok o ochrane súkromia nás kontaktujte na:
 <a href="mailto:support@pokevault.app">support@pokevault.app</a></p>
 
-<p class="muted">PokeVault nie je pridružený k spoločnosti Nintendo, The Pokémon Company
+<p class="muted">Pocket nie je pridružený k spoločnosti Nintendo, The Pokémon Company
 ani Game Freak. Všetky názvy a obrázky kariet patria ich vlastníkom.</p>
 </body></html>"""
     return HTMLResponse(content=html)
@@ -3639,10 +3639,10 @@ ani Game Freak. Všetky názvy a obrázky kariet patria ich vlastníkom.</p>
 async def terms_of_service():
     html = f"""<!doctype html><html lang="sk"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PokeVault — Podmienky používania</title>{_LEGAL_CSS}</head><body>
+<title>Pocket — Podmienky používania</title>{_LEGAL_CSS}</head><body>
 <h1>Podmienky používania</h1>
-<p class="muted">Aplikácia: <strong>PokeVault</strong> · Naposledy aktualizované: 2. jún 2026</p>
-<p>Používaním aplikácie PokeVault súhlasíte s týmito podmienkami.</p>
+<p class="muted">Aplikácia: <strong>Pocket</strong> · Naposledy aktualizované: 2. jún 2026</p>
+<p>Používaním aplikácie Pocket súhlasíte s týmito podmienkami.</p>
 <h2>1. Používanie aplikácie</h2>
 <p>Aplikáciu používate na vlastnú zodpovednosť na sledovanie zbierky, oceňovanie
 kariet a interakciu s komunitou. Ceny kariet sú orientačné a nepredstavujú
