@@ -383,7 +383,7 @@ const en: Dict = {
   pr_active: "Active",
   pr_per_month: "/month",
   pr_what_you_get: "What you get",
-  pr_protection: "Free plan is generous: 30 scans/day + 1 export/day. Upgrade only if you need more.",
+  pr_protection: "Free plan is generous: 30 scans total + 1 export/day. Upgrade only if you need more.",
   pr_cancel_sub: "Cancel subscription",
   pr_subscribe: "Subscribe",
   pr_per_mo: "/mo",
@@ -426,7 +426,7 @@ const en: Dict = {
   np_search_card: "Search a card",
 
   // Scan extra
-  scan_daily_limit: "Daily scan limit reached",
+  scan_daily_limit: "Free limit of 30 scans used up",
   scan_recognition_failed: "Recognition failed",
   scan_capture_failed: "Could not capture photo",
   scan_bulk: "Bulk",
@@ -856,7 +856,7 @@ const sk: Dict = {
   pr_active: "Aktívne",
   pr_per_month: "/mesiac",
   pr_what_you_get: "Čo získaš",
-  pr_protection: "Free plán je štedrý: 30 skenov/deň + 1 export/deň. Upgraduj len ak potrebuješ viac.",
+  pr_protection: "Free plán je štedrý: 30 skenov celkovo + 1 export/deň. Upgraduj len ak potrebuješ viac.",
   pr_cancel_sub: "Zrušiť predplatné",
   pr_subscribe: "Predplatiť",
   pr_per_mo: "/mes",
@@ -896,7 +896,7 @@ const sk: Dict = {
   np_fail: "Nepodarilo sa uverejniť",
   np_search_card: "Hľadaj kartu",
 
-  scan_daily_limit: "Denný limit skenov dosiahnutý",
+  scan_daily_limit: "Vyčerpal si 30 bezplatných skenov",
   scan_recognition_failed: "Rozpoznanie zlyhalo",
   scan_capture_failed: "Nepodarilo sa odfotiť",
   scan_bulk: "Hromadne",
@@ -1326,7 +1326,7 @@ const cs: Dict = {
   pr_active: "Aktivní",
   pr_per_month: "/měsíc",
   pr_what_you_get: "Co získáš",
-  pr_protection: "Free plán je štědrý: 30 skenů/den + 1 export/den. Upgraduj jen když potřebuješ víc.",
+  pr_protection: "Free plán je štědrý: 30 skenů celkem + 1 export/den. Upgraduj jen když potřebuješ víc.",
   pr_cancel_sub: "Zrušit předplatné",
   pr_subscribe: "Předplatit",
   pr_per_mo: "/měs",
@@ -1366,7 +1366,7 @@ const cs: Dict = {
   np_fail: "Nepodařilo se zveřejnit",
   np_search_card: "Hledej kartu",
 
-  scan_daily_limit: "Denní limit skenů dosažen",
+  scan_daily_limit: "Vyčerpal jsi 30 bezplatných skenů",
   scan_recognition_failed: "Rozpoznání selhalo",
   scan_capture_failed: "Nepodařilo se vyfotit",
   scan_bulk: "Hromadně",

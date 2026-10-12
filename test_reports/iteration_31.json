@@ -1,0 +1,27 @@
+{
+  "summary": "Iter31: Verified SK bug reports. (1) Collection trash delete works end-to-end via UI with in-app confirmation modal (remove-confirm-modal + cancel/confirm testIDs). Cancel keeps the card, confirm removes it from the FlatList and backend (GET /api/collection no longer includes it). (2) Scan quota is lifetime (30 total) - /api/quota reads scan_quota.date='lifetime' with limit=30; POST /api/scan over the limit returns 429 with detail containing 'scans total' and the rollback keeps count at 30. SK/EN/CS strings for 30 total + 'Vyčerpal si 30 bezplatných skenov' are present in translations. All 4 pytest cases pass; UI Playwright flow passes.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter31_collection_delete_and_lifetime_quota.py",
+    "/app/test_reports/pytest/iteration_31.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py _check_and_bump_scan_quota: docstring still says 'daily scan cap' but the implementation uses date='lifetime' and the error says 'scans total'. Update the docstring/function name (e.g. _check_and_bump_scan_quota_lifetime) and rename FREE_SCAN_DAILY_LIMIT to FREE_SCAN_LIFETIME_LIMIT for clarity. Behavior is correct; only naming is misleading.",
+    "server.py /api/quota handler still computes 'today' for exports but passes 'lifetime' for scans; fine functionally but mixing semantics in a single endpoint is confusing - consider documenting."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter31_collection_delete_and_lifetime_quota.py"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "During tests a card (swsh10.5-008) was added to review@pokevault.app's collection and then deleted. scan_quota for the review user was reset to count=0 at the end of the pytest run.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Collection delete uses an in-app Modal (Alert.alert doesn't work on web) with testIDs: remove-<entry_id>, remove-confirm-modal, remove-cancel-button, remove-confirm-button. The free scan plan is LIFETIME 30 total; scan_quota docs use date='lifetime'. Use Mongo DB name 'pokevault' and reset db.scan_quota {user_id, date:'lifetime'} count to 0 after tests."
+}

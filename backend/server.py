@@ -1312,13 +1312,13 @@ async def _cache_store(phash: str, result: dict) -> None:
 
 
 async def _check_and_bump_scan_quota(user: dict, cost: int = 1) -> None:
-    """Enforce a daily scan cap for free users. Premium users are unlimited.
+    """Enforce a lifetime scan cap (30 total) for free users. Premium users are unlimited.
     Uses an atomic find_one_and_update to avoid race conditions on concurrent scans."""
     uid = user["user_id"]
     ur = await db.users.find_one({"user_id": uid}, {"_id": 0, "is_premium": 1})
     if ur and ur.get("is_premium"):
         return
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today = "lifetime"  # free plan = 30 scans in total, not per day
     # Atomic increment; then check whether the resulting count exceeds the limit.
     updated = await db.scan_quota.find_one_and_update(
         {"user_id": uid, "date": today},
@@ -1335,7 +1335,7 @@ async def _check_and_bump_scan_quota(user: dict, cost: int = 1) -> None:
         raise HTTPException(
             status_code=429,
             detail=(
-                f"Daily scan limit reached ({FREE_SCAN_DAILY_LIMIT}/day). "
+                f"Free scan limit reached ({FREE_SCAN_DAILY_LIMIT} scans total). "
                 f"Upgrade to Premium for unlimited scans."
             ),
         )
@@ -3646,7 +3646,7 @@ async def scan_export_quota(user: dict = Depends(get_current_user)):
     ur = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "is_premium": 1}) or {}
     is_premium = bool(ur.get("is_premium"))
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    s = await db.scan_quota.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0, "count": 1})
+    s = await db.scan_quota.find_one({"user_id": user["user_id"], "date": "lifetime"}, {"_id": 0, "count": 1})
     e = await db.export_quota.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0, "count": 1})
     scans_used = int(s.get("count") if s else 0)
     exports_used = int(e.get("count") if e else 0)

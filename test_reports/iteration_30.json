@@ -1,0 +1,28 @@
+{
+  "summary": "VERIFIED: PokeVault correctly recognizes the Charmander Pokémon GO 008/078 card end-to-end. Backend: POST /api/scan with Bearer token from /api/auth/login (review@pokevault.app/ReviewPass123) on /tmp/char.jpg (JPEG 736x1024, base64) returns recognition={name:'Charmander', number:'008', total:'078', set_name:'Pokémon GO', set_code:'PGO', hp:60, rarity:'Common', confidence:1.0} and matches[0].card_id='swsh10.5-008' with best_match.set_id='swsh10.5' and tcgdex image URL. Cache behavior: the original image and a 5% edge-crop both returned cache_hit=True (perceptual hash phash hash_size=16 is robust to small crops). To force a fresh Gemini call, applied bigger transforms — 20% crop AND 30% black-border padding — both returned cache_hit=False with identical correct result (Charmander/008/078/Pokémon GO/swsh10.5-008). This confirms the live Gemini (gemini-3-flash-preview via GEMINI_API_KEY) + TCGdex matching pipeline works, not just the cache. Frontend: Scan screen renders with testID=scan-screen, capture-button, bulk toggle, and gallery icon; after login via login-email-input/login-password-input/login-submit-button and tapping scan-fab, the gallery upload path (expo-image-picker web filechooser → /tmp/char.jpg) rendered scan-result card showing 'RECOGNIZED Charmander · Pokémon GO · #008 · €0.09 · Confidence: 100%' with 'See details' and 'Add to collection' CTAs. No code modified.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_scan_charmander_iter30.py",
+    "/app/test_reports/pytest/iteration_30.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Minor UX nit (not a bug, not fixed): the gallery/pick-from-library icon in scan.tsx (line 162 & 205) has no testID. Would make Playwright tests more stable than clicking by pixel coords. Suggested testID='scan-pick-from-library'.",
+    "scan.tsx uses expo-camera which is correct (not deprecated). No deprecated-package issues observed.",
+    "Backend _identify_one correctly: (1) decodes data URL prefix, (2) resizes to SCAN_IMAGE_MAX_DIM, (3) computes phash BEFORE re-encode (good — more stable), (4) looks up cache, (5) calls Gemini gemini-3-flash-preview, (6) parses fenced JSON robustly, (7) matches via TCGdex /cards like-search. Clean.",
+    "Pre-existing [GSI_LOGGER] 'origin not allowed' warning on web login (Google OAuth config, not a code bug) — unrelated to this review."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (2/2 pytest + 2/2 fresh-call variants)", "frontend": "100% (login → scan tab → gallery upload → recognized Charmander result card)"},
+  "seed_data_creation": "Used pre-seeded review@pokevault.app / ReviewPass123. No new DB data created. One scan_cache row for /tmp/char.jpg is now populated (expected).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Public URL via frontend/.env is EXPO_PUBLIC_BACKEND_URL=https://ebc84ddc-1f88-44e5-a0ad-c8012a036037.preview.emergentagent.com. Test file: /app/backend/tests/test_scan_charmander_iter30.py (pytest with xdist runs 2 workers; to see prints use -o addopts=''). Image at /tmp/char.jpg. Login testIDs: login-email-input, login-password-input, login-submit-button. Scan testIDs: scan-fab (on home), scan-screen, capture-button, scan-result, scan-view-detail, scan-add-collection, bulk-toggle. Gallery icon has NO testID — click by coords (354, 32) on 390x844 viewport and attach a page.on('filechooser') handler before the click. phash hash_size=16 is robust to ~5% crops; to defeat it use ≥20% crop OR add large padding border.",
+  "rca_of_issue": "N/A — no bug. Confirmed that both cache-hit and fresh (cache_hit=False) scan paths return the correct recognition for the Charmander Pokémon GO 008/078 card, and the frontend scan tab + gallery upload path renders the expected result card."
+}

@@ -6,7 +6,9 @@ import {
   FlatList,
   TouchableOpacity,
   RefreshControl,
-  Alert,
+  Modal,
+  Pressable,
+  ActivityIndicator,
 } from "react-native";
 import { CardImage } from "@/src/components/CardImage";
 import { Ionicons } from "@expo/vector-icons";
@@ -46,12 +48,58 @@ export default function Collection() {
     }, [load]),
   );
 
+  const [pendingRemove, setPendingRemove] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+
   const remove = async (entryId: string) => {
+    setRemoving(true);
     try {
       await api.deleteCollectionEntry(entryId);
+      setData((d: any) =>
+        d ? { ...d, items: d.items.filter((it: any) => it.entry_id !== entryId) } : d,
+      );
       load();
     } catch {}
+    setRemoving(false);
+    setPendingRemove(null);
   };
+
+  const removeModal = (
+    <Modal
+      transparent
+      visible={!!pendingRemove}
+      animationType="fade"
+      onRequestClose={() => setPendingRemove(null)}
+    >
+      <Pressable style={styles.modalBackdrop} onPress={() => setPendingRemove(null)}>
+        <Pressable style={styles.modalCard} testID="remove-confirm-modal">
+          <Text style={styles.modalTitle}>{t("col_remove_title")}</Text>
+          <Text style={styles.modalMsg}>{t("col_remove_msg")}</Text>
+          <View style={styles.modalActions}>
+            <TouchableOpacity
+              testID="remove-cancel-button"
+              style={[styles.modalBtn, styles.modalBtnGhost]}
+              onPress={() => setPendingRemove(null)}
+            >
+              <Text style={styles.modalBtnGhostText}>{t("cancel")}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="remove-confirm-button"
+              style={[styles.modalBtn, styles.modalBtnDanger]}
+              disabled={removing}
+              onPress={() => pendingRemove && remove(pendingRemove)}
+            >
+              {removing ? (
+                <ActivityIndicator color={colors.onSurface} />
+              ) : (
+                <Text style={styles.modalBtnDangerText}>{t("remove")}</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
 
   if (loading)
     return (
@@ -197,16 +245,8 @@ export default function Collection() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   testID={`remove-${item.entry_id}`}
-                  onPress={() =>
-                    Alert.alert(t("col_remove_title"), t("col_remove_msg"), [
-                      { text: t("cancel"), style: "cancel" },
-                      {
-                        text: t("remove"),
-                        style: "destructive",
-                        onPress: () => remove(item.entry_id),
-                      },
-                    ])
-                  }
+                  onPress={() => setPendingRemove(item.entry_id)}
+                  hitSlop={8}
                   style={styles.removeBtn}
                 >
                   <Ionicons name="trash-outline" size={18} color={colors.error} />
@@ -216,6 +256,7 @@ export default function Collection() {
           }}
         />
       )}
+      {removeModal}
     </View>
   );
 }
@@ -307,9 +348,39 @@ const styles = StyleSheet.create({
   },
   rowPrice: { color: colors.brand, fontWeight: "700", fontSize: 15 },
   rowGain: { fontSize: 12, fontWeight: "700" },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: spacing.xl,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.xl,
+  },
+  modalTitle: { color: colors.onSurface, fontSize: 18, fontWeight: "700" },
+  modalMsg: { color: colors.onSurfaceSecondary, fontSize: 15, marginTop: spacing.sm },
+  modalActions: { flexDirection: "row", gap: spacing.md, marginTop: spacing.xl },
+  modalBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalBtnGhost: { backgroundColor: colors.surfaceTertiary },
+  modalBtnGhostText: { color: colors.onSurface, fontWeight: "600", fontSize: 15 },
+  modalBtnDanger: { backgroundColor: colors.error },
+  modalBtnDangerText: { color: colors.onSurface, fontWeight: "700", fontSize: 15 },
   removeBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
     marginLeft: spacing.sm,
