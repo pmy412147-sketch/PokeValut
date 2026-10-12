@@ -30,7 +30,7 @@
     "/app/test_reports/pytest/iteration_15.xml"
   ],
   "action_items": [
-    "Add https://poke-valut.preview.emergentagent.com (and the production web origin) to the Web OAuth client's 'Authorized JavaScript Origins' in Google Cloud Console so GSI actually completes sign-in from the web preview.",
+    "Add https://pokevault-dev.preview.emergentagent.com (and the production web origin) to the Web OAuth client's 'Authorized JavaScript Origins' in Google Cloud Console so GSI actually completes sign-in from the web preview.",
     "Migrate 'shadow*' style props to 'boxShadow' in /app/frontend/app/login.tsx and /app/frontend/src/components/GoogleSignInButton.native.tsx.",
     "Move Image resizeMode from styles.hero to the <Image resizeMode='cover' /> prop in /app/frontend/app/login.tsx."
   ],

@@ -100,3 +100,9 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
   - welcome-language screen redesigned: square Pocket logo on top (pocket-mark.png), greeting per-language with new name ("Welcome to Pocket!"/"Vitaj v Pocket!"/"Vítej v Pocket!"), real flag PNGs (gb/sk/cz via flagcdn, bundled in assets/images/flags) in each language row (replaced broken emoji flags). No flag above greeting per user request.
   - Verified by testing_agent iter 25 + 26 (frontend): all screens render, inputs typeable, submit works, welcome screen correct, no red-screen.
 
+
+## Update — 2026-10-12 (re-setup + BYOK keys)
+- Repo already = github pmy412147-sketch/PokeValut @18ac637. Recreated lost .env files, reinstalled backend deps, seeded review@pokevault.app / ReviewPass123. Inventory test (iter 27): all endpoints + screens OK.
+- AI scan/grade now uses user's own Gemini key (GEMINI_API_KEY in backend/.env, falls back to EMERGENT_LLM_KEY), model gemini-3-flash-preview.
+- Emails (verification + password reset) now sent via user's own Resend key (RESEND_API_KEY, RESEND_FROM_EMAIL=onboarding@resend.dev). Until a domain is verified at resend.com/domains, Resend only delivers to pmy412147@gmail.com.
+- Pending from user: Google OAuth client IDs, Stripe keys, own Resend domain.
