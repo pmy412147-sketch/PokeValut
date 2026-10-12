@@ -475,6 +475,7 @@ async def auth_register(body: EmailRegisterBody):
             "auth_provider": "email",
             "name": name,
             "picture": None,
+            "email_verified": False,
             "created_at": now,
             "last_login": now,
         })
@@ -482,9 +483,10 @@ async def auth_register(body: EmailRegisterBody):
         # unique index race → treat as duplicate
         raise HTTPException(status_code=400, detail="An account with this email already exists")
 
-    session_token = await _issue_session(user_id)
-    user_out = {"user_id": user_id, "email": email, "name": name, "picture": None}
-    return {"session_token": session_token, "user": user_out}
+    # Email verification: a 6-digit code is emailed and must be entered before
+    # the first login. No session is issued until the email is verified.
+    await _issue_email_verification(email)
+    return {"status": "verification_sent", "email": email}
 
 
 @api.post("/auth/login")
@@ -495,6 +497,10 @@ async def auth_login(body: EmailLoginBody):
     if not user or not _verify_password(body.password, user.get("password_hash")):
         # generic message + dummy verify above keeps timing/response uniform
         raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    # Block login for email accounts that have not verified their address yet.
+    if user.get("auth_provider") == "email" and user.get("email_verified") is False:
+        raise HTTPException(status_code=403, detail="email_not_verified")
 
     await db.users.update_one(
         {"user_id": user["user_id"]},
@@ -721,6 +727,131 @@ async def auth_reset_password(body: ResetPasswordBody):
     u = await db.users.find_one({"email": email}, {"_id": 0, "user_id": 1})
     if u:
         await db.user_sessions.delete_many({"user_id": u["user_id"]})
+    return {"status": "ok"}
+
+
+# ==========================
+# Email verification (6-digit code, required before first login)
+# ==========================
+def _verify_email_html(code: str) -> str:
+    return (
+        '<table role="presentation" width="100%" style="background:#0C0C0C;padding:0;margin:0">'
+        '<tr><td align="center" style="padding:32px 16px;font-family:Arial,Helvetica,sans-serif">'
+        '<table role="presentation" width="100%" style="max-width:480px;background:#171717;'
+        'border-radius:16px;overflow:hidden">'
+        '<tr><td style="padding:28px 32px 8px">'
+        '<p style="color:#F59E0B;font-size:13px;letter-spacing:2px;text-transform:uppercase;'
+        'margin:0 0 4px;font-weight:bold">Pocket</p>'
+        '<h1 style="color:#F5F5F5;font-size:22px;margin:8px 0 0">Over svoj e-mail</h1>'
+        '</td></tr>'
+        '<tr><td style="padding:8px 32px 0">'
+        '<p style="color:#A3A3A3;font-size:15px;line-height:22px;margin:0">'
+        'Vitaj v Pocket! Zadaj tento kód v aplikácii pre dokončenie registrácie. '
+        'Platí 30 minút.</p>'
+        '</td></tr>'
+        '<tr><td style="padding:20px 32px">'
+        f'<div style="background:#0C0C0C;border:1px solid #262626;border-radius:12px;'
+        'text-align:center;padding:20px 0">'
+        f'<span style="color:#F5F5F5;font-size:34px;letter-spacing:10px;font-weight:bold">'
+        f'{_html_escape(code)}</span></div>'
+        '</td></tr>'
+        '<tr><td style="padding:0 32px 28px">'
+        '<p style="color:#737373;font-size:12px;line-height:18px;margin:0">'
+        'Ak si si účet nevytváral(a), tento e-mail ignoruj. '
+        'Pocket ťa nikdy nepožiada o heslo e-mailom.</p>'
+        '</td></tr>'
+        '</table></td></tr></table>'
+    )
+
+
+async def _issue_email_verification(email: str) -> None:
+    """Create/replace a 6-digit verification code for an email and send it."""
+    code = f"{secrets.randbelow(1000000):06d}"
+    now = datetime.now(timezone.utc)
+    await db.email_verifications.update_one(
+        {"email": email},
+        {"$set": {
+            "email": email,
+            "code_hash": _hash_password(code),
+            "expires_at": now + timedelta(minutes=30),
+            "attempts": 0,
+            "created_at": now,
+        }},
+        upsert=True,
+    )
+    try:
+        await send_email(
+            to=email,
+            subject="Overovací kód · Pocket",
+            html=_verify_email_html(code),
+        )
+    except HTTPException:
+        # Email delivery may be paused (e.g. billing). Keep the code stored so the
+        # user can resend once delivery resumes; never crash registration.
+        logger.error("Verification email failed to send")
+
+
+class VerifyEmailBody(BaseModel):
+    email: str
+    code: str
+
+
+class ResendVerificationBody(BaseModel):
+    email: str
+
+
+@api.post("/auth/verify-email")
+async def auth_verify_email(body: VerifyEmailBody):
+    """Verify the 6-digit code and, on success, mark the account verified and
+    issue a session token (completing the sign-up)."""
+    email = _normalize_email(body.email)
+    rec = await db.email_verifications.find_one({"email": email}, {"_id": 0})
+    if not rec:
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+
+    exp = rec["expires_at"]
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp < datetime.now(timezone.utc):
+        await db.email_verifications.delete_one({"email": email})
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+
+    if rec.get("attempts", 0) >= 5:
+        await db.email_verifications.delete_one({"email": email})
+        raise HTTPException(status_code=429, detail="Too many attempts. Request a new code.")
+
+    if not _verify_password(body.code, rec.get("code_hash")):
+        await db.email_verifications.update_one({"email": email}, {"$inc": {"attempts": 1}})
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+
+    user = await db.users.find_one({"email": email}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+
+    now = datetime.now(timezone.utc)
+    await db.users.update_one(
+        {"email": email},
+        {"$set": {"email_verified": True, "last_login": now}},
+    )
+    await db.email_verifications.delete_one({"email": email})
+    session_token = await _issue_session(user["user_id"])
+    user_out = {
+        "user_id": user["user_id"],
+        "email": user["email"],
+        "name": user.get("name"),
+        "picture": user.get("picture"),
+    }
+    return {"session_token": session_token, "user": user_out}
+
+
+@api.post("/auth/resend-verification")
+async def auth_resend_verification(body: ResendVerificationBody):
+    """Resend a fresh verification code if the account exists and is unverified.
+    Always returns a generic success so account existence is never revealed."""
+    email = _normalize_email(body.email)
+    user = await db.users.find_one({"email": email}, {"_id": 0})
+    if user and user.get("email_verified") is False:
+        await _issue_email_verification(email)
     return {"status": "ok"}
 
 

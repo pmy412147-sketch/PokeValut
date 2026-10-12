@@ -59,8 +59,13 @@ export default function Login() {
         await loginWithPassword(em, password);
       } else {
         await registerWithPassword(em, password, name.trim() || undefined);
+        router.push({ pathname: "/verify-email", params: { email: em } });
       }
     } catch (e: any) {
+      if (e?.status === 403 || e?.message === "email_not_verified") {
+        router.push({ pathname: "/verify-email", params: { email: em } });
+        return;
+      }
       setError(e?.message || t("login_failed"));
     } finally {
       setBusy(false);

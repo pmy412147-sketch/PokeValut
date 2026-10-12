@@ -50,9 +50,21 @@ export const googleLogin = (id_token: string) =>
     auth: false,
   });
 export const registerEmail = (email: string, password: string, name?: string) =>
-  req<{ session_token: string; user: any }>("/api/auth/register", {
+  req<{ status: string; email: string }>("/api/auth/register", {
     method: "POST",
     body: JSON.stringify({ email, password, name }),
+    auth: false,
+  });
+export const verifyEmail = (email: string, code: string) =>
+  req<{ session_token: string; user: any }>("/api/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ email, code }),
+    auth: false,
+  });
+export const resendVerification = (email: string) =>
+  req<{ status: string }>("/api/auth/resend-verification", {
+    method: "POST",
+    body: JSON.stringify({ email }),
     auth: false,
   });
 export const loginEmail = (email: string, password: string) =>

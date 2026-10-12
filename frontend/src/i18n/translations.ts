@@ -45,6 +45,15 @@ const en: Dict = {
   fp_done: "Password updated. You can sign in now.",
   fp_code_required: "Enter the 6-digit code.",
 
+  ve_title: "Verify your email",
+  ve_sub: "We sent a 6-digit code to {email}. Enter it below to finish creating your account.",
+  ve_code: "6-digit code",
+  ve_verify: "Verify & continue",
+  ve_resend: "Didn't get it? Resend code",
+  ve_resent: "A new code is on its way.",
+  ve_code_required: "Enter the 6-digit code.",
+  ve_back: "Back to sign in",
+
   // Home
   home_hello: "Hey",
   home_portfolio: "Portfolio",
@@ -536,6 +545,15 @@ const sk: Dict = {
   fp_done: "Heslo bolo zmenené. Teraz sa môžeš prihlásiť.",
   fp_code_required: "Zadaj 6-miestny kód.",
 
+  ve_title: "Over svoj e-mail",
+  ve_sub: "Poslali sme 6-miestny kód na {email}. Zadaj ho nižšie a dokončíš registráciu.",
+  ve_code: "6-miestny kód",
+  ve_verify: "Overiť a pokračovať",
+  ve_resend: "Neprišiel kód? Poslať znova",
+  ve_resent: "Nový kód je na ceste.",
+  ve_code_required: "Zadaj 6-miestny kód.",
+  ve_back: "Späť na prihlásenie",
+
   home_hello: "Ahoj",
   home_portfolio: "Portfólio",
   home_total_value: "Celková hodnota",
@@ -996,6 +1014,15 @@ const cs: Dict = {
   fp_sent: "Pokud pro tento e-mail existuje účet, kód je na cestě.",
   fp_done: "Heslo bylo změněno. Teď se můžeš přihlásit.",
   fp_code_required: "Zadej 6místný kód.",
+
+  ve_title: "Ověř svůj e-mail",
+  ve_sub: "Poslali jsme 6místný kód na {email}. Zadej ho níže a dokončíš registraci.",
+  ve_code: "6místný kód",
+  ve_verify: "Ověřit a pokračovat",
+  ve_resend: "Nepřišel kód? Poslat znovu",
+  ve_resent: "Nový kód je na cestě.",
+  ve_code_required: "Zadej 6místný kód.",
+  ve_back: "Zpět na přihlášení",
 
   home_hello: "Ahoj",
   home_portfolio: "Portfolio",

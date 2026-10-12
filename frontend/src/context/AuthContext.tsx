@@ -28,7 +28,8 @@ type Ctx = {
     email: string,
     password: string,
     name?: string,
-  ) => Promise<void>;
+  ) => Promise<{ status: string; email: string }>;
+  verifyEmail: (email: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -38,7 +39,8 @@ const AuthContext = createContext<Ctx>({
   loading: true,
   loginWithIdToken: async () => {},
   loginWithPassword: async () => {},
-  registerWithPassword: async () => {},
+  registerWithPassword: async () => ({ status: "", email: "" }),
+  verifyEmail: async () => {},
   signOut: async () => {},
   refresh: async () => {},
 });
@@ -74,12 +76,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const registerWithPassword = useCallback(
     async (email: string, password: string, name?: string) => {
+      // Registration no longer logs the user in — it sends a 6-digit
+      // verification code to their email. The user completes sign-up on the
+      // verify-email screen.
       const res = await api.registerEmail(email, password, name);
-      await storage.secureSet(AUTH_TOKEN_KEY, res.session_token);
-      setUser(res.user as User);
+      return res;
     },
     [],
   );
+
+  const verifyEmail = useCallback(async (email: string, code: string) => {
+    const res = await api.verifyEmail(email, code);
+    await storage.secureSet(AUTH_TOKEN_KEY, res.session_token);
+    setUser(res.user as User);
+  }, []);
 
   const signOut = useCallback(async () => {
     try {
@@ -108,6 +118,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginWithIdToken,
         loginWithPassword,
         registerWithPassword,
+        verifyEmail,
         signOut,
         refresh,
       }}
