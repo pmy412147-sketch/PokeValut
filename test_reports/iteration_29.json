@@ -1,0 +1,28 @@
+{
+  "summary": "Verified EAS build lockfile fix. (1) `yarn install --frozen-lockfile --production false --ignore-scripts` on a clean temp copy of /app/frontend/package.json + yarn.lock completed in 16s with EXIT 0 and no 'lockfile needs to be updated' errors — only standard unmet-peer-dep warnings. (2) /app/frontend/package-lock.json is absent; only yarn.lock is present. (3) Android production bundle built successfully: GET http://localhost:3000/node_modules/expo-router/entry.bundle?platform=android&dev=false&minify=true -> HTTP 200, 5,387,554 bytes. (4) Regression: web preview loads, 'Continue with Google' pill renders on login screen, review@pokevault.app / ReviewPass123 POST /api/auth/login returns 200 with session_token and user payload, and the UI routes to /home with all 5 tabs (Home/Market/Scan/Collection/Profile) visible.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "Google sign-in (web)",
+        "issue": "[GSI_LOGGER] 'The given origin is not allowed for the given client ID' — pre-existing Google Cloud Console configuration item carried over from iteration 28. Not caused by this iteration (lockfile-only change) and not a code bug.",
+        "affected_testIDs": ["google-signin-button"]
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "yarn.lock on disk is now in sync with package.json for `--frozen-lockfile`. Expo cloud build (EAS) `yarn install --frozen-lockfile --production false` step should now pass. Make sure the committed yarn.lock in the repo is exactly the current /app/frontend/yarn.lock (same checksum)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (login endpoint 200)", "frontend": "100% (login → home tabs render; android bundle HTTP 200)"},
+  "seed_data_creation": "Used pre-seeded review@pokevault.app / ReviewPass123. No new data created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "No app code, package.json, or yarn.lock changes were made this iteration. frontend/.env uses EXPO_PUBLIC_BACKEND_URL (not EXPO_BACKEND_URL) — use https://ebc84ddc-1f88-44e5-a0ad-c8012a036037.preview.emergentagent.com for public URL testing. Lockfile check command (regression): mkdir -p /tmp/lockcheck && cp /app/frontend/package.json /app/frontend/yarn.lock /tmp/lockcheck/ && cd /tmp/lockcheck && yarn install --frozen-lockfile --production false --ignore-scripts.",
+  "rca_of_issue": "RCA (prior build failure): committed frontend/yarn.lock was out of sync with package.json, so EAS's `yarn install --frozen-lockfile --production false` aborted with 'lockfile needs to be updated'. A stray untracked frontend/package-lock.json also risked npm/yarn tooling confusion. Mitigation applied by main agent: regenerated/kept the up-to-date yarn.lock and removed package-lock.json. Verification this iteration: clean-dir frozen-lockfile install exits 0, android bundle 200, email login 200."
+}
