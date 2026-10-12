@@ -235,7 +235,7 @@ export default function Home() {
                 onPress={() => router.push("/feed")}
               >
                 <Ionicons name="chatbubbles" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("quick_feed")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("quick_feed")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-cards"
@@ -243,7 +243,7 @@ export default function Home() {
                 onPress={() => router.push("/(tabs)/search")}
               >
                 <Ionicons name="albums" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("quick_cards")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("quick_cards")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-deals"
@@ -251,7 +251,7 @@ export default function Home() {
                 onPress={() => router.push("/deals")}
               >
                 <Ionicons name="pricetags" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("quick_deals")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("quick_deals")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-grade"
@@ -259,7 +259,7 @@ export default function Home() {
                 onPress={() => router.push("/grade")}
               >
                 <Ionicons name="ribbon" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("quick_grade")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("quick_grade")}</Text>
               </TouchableOpacity>
             </View>
 
@@ -270,7 +270,7 @@ export default function Home() {
                 onPress={() => router.push("/trades")}
               >
                 <Ionicons name="swap-horizontal" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("quick_trades")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("quick_trades")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-share"
@@ -278,7 +278,7 @@ export default function Home() {
                 onPress={() => router.push("/share")}
               >
                 <Ionicons name="qr-code" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("quick_share")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("quick_share")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-sets"
@@ -286,7 +286,7 @@ export default function Home() {
                 onPress={() => router.push("/sets")}
               >
                 <Ionicons name="grid" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("quick_sets")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("quick_sets")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-messages"
@@ -294,7 +294,7 @@ export default function Home() {
                 onPress={() => router.push("/messages")}
               >
                 <Ionicons name="mail" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("quick_inbox")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("quick_inbox")}</Text>
               </TouchableOpacity>
             </View>
 
@@ -305,7 +305,7 @@ export default function Home() {
                 onPress={() => router.push("/sealed")}
               >
                 <Ionicons name="cube" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("home_q_sealed")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("home_q_sealed")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-leaderboards"
@@ -313,7 +313,7 @@ export default function Home() {
                 onPress={() => router.push("/leaderboards")}
               >
                 <Ionicons name="trophy" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("home_q_ranks")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("home_q_ranks")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-achievements"
@@ -321,7 +321,7 @@ export default function Home() {
                 onPress={() => router.push("/achievements")}
               >
                 <Ionicons name="medal" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("home_q_badges")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("home_q_badges")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="quick-bulk"
@@ -329,7 +329,7 @@ export default function Home() {
                 onPress={() => router.push("/bulk-scan")}
               >
                 <Ionicons name="albums" size={18} color={colors.brand} />
-                <Text style={styles.quickText}>{t("home_q_bulk")}</Text>
+                <Text style={styles.quickText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("home_q_bulk")}</Text>
               </TouchableOpacity>
             </View>
 
@@ -548,12 +548,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
+    paddingHorizontal: 4,
+    overflow: "hidden",
   },
   quickText: {
     color: colors.onSurface,
     fontSize: 11,
     fontWeight: "700",
-    letterSpacing: 0.4,
+    letterSpacing: 0,
+    textAlign: "center",
+    maxWidth: "100%",
   },
   sectionTitle: { color: colors.onSurface, fontSize: 18, fontWeight: "700" },
   moversRow: { paddingHorizontal: spacing.xl, gap: spacing.md },

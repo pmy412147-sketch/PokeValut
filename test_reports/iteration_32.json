@@ -1,0 +1,23 @@
+{
+  "summary": "Verified EAS yarn frozen-lockfile fix (commit cbdab4c) and smoke tested app login. (1) Reconstructed a clean install from HEAD-committed files only (`git show HEAD:frontend/package.json` and `git show HEAD:frontend/yarn.lock` into a temp dir, plus frontend/scripts to satisfy the preinstall hook) and ran `yarn install --frozen-lockfile --production false --non-interactive` — SUCCEEDED in 16.62s, exit 0, no 'lockfile needs to be updated' error. Only expected transitive peer-dep warnings. (2) `git status --short frontend/` is clean — yarn.lock is committed and in sync with package.json. (3) No package-lock.json present in frontend/. (4) package.json in HEAD unchanged (no diff vs working tree). (5) Mobile web smoke: logged in with review@pokevault.app / ReviewPass123, routed to /home with Home/Market/Scan/Collection/Profile tabs rendered. The committed lockfile now installs cleanly under EAS's --frozen-lockfile constraint, resolving the previously reported cloud build failure.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_32.json"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Non-blocking: Console shows 'shadow* style props are deprecated. Use boxShadow' RN warning and '[expo-notifications] Listening to push token changes is not yet fully supported on web' — informational only, not related to this fix.",
+    "Non-blocking: Google Sign-In client reports '[GSI_LOGGER]: The given origin is not allowed for the given client ID' for the preview domain — email/password login is unaffected."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (not retested; scope was lockfile + login smoke)", "frontend": "100% (login → home tabs)"},
+  "seed_data_creation": "None. Reused review@pokevault.app seed per /app/memory/test_credentials.md.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "EAS frozen-lockfile install from HEAD is verified green as of commit cbdab4c. If re-running: `TMP=$(mktemp -d); git show HEAD:frontend/package.json > $TMP/package.json; git show HEAD:frontend/yarn.lock > $TMP/yarn.lock; cp -r frontend/scripts $TMP/scripts; cd $TMP; yarn install --frozen-lockfile --production false --non-interactive`. The preinstall hook `./scripts/cmd-guard.js --preinstall` requires frontend/scripts to be present — EAS has the full repo so this isn't a blocker there.",
+  "rca_of_issue": "Root cause (per main agent): the platform's auto-commit was skipping frontend/yarn.lock, so HEAD yarn.lock had drifted from HEAD package.json. EAS invokes `yarn install --frozen-lockfile --production false`, which errors with exit 1 and 'lockfile needs to be updated' whenever any package.json dependency isn't exactly satisfied by yarn.lock. Fix: main agent regenerated and committed the synced lockfile in cbdab4c. Verification above confirms frozen-lockfile install now completes cleanly from committed files alone."
+}

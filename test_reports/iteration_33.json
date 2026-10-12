@@ -1,0 +1,22 @@
+{
+  "summary": "Verified Home quick-action tile labels no longer overflow tile borders across Slovak, Czech and English at 360x800 and 390x844 viewports. Measured every label's bounding box vs its tile bounding box; all 12 labels (incl. 'Zapečatené', 'Hromadne', 'Rebríčky', 'Odznaky' and Czech equivalents 'Zapečetěné', 'Hromadně', 'Žebříčky') render INSIDE the tile with comfortable margin (worst case: 'Zapečatené' = 60.53px wide inside 72px tile at 360w → 5.73px margin each side; 9.48px at 390w). Navigation also verified: quick-sealed → /sealed, quick-bulk → /bulk-scan. Seeded 1 collection item for review user so quick tiles render (empty vault hides them); cleaned up after test. Note: Resend-related Google OAuth console error 'The given origin is not allowed for the given client ID' is unrelated to this fix.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "home.tsx quickText style now uses numberOfLines={1} + adjustsFontSizeToFit + minimumFontScale=0.75 which is appropriate for RN. On web (react-native-web) adjustsFontSizeToFit is not supported, but the fixed fontSize=11 with paddingHorizontal=4 is already small enough that all current translations fit without needing shrink."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "100%"},
+  "seed_data_creation": "Added 1 collection item (card_id=fut2020-1, Pikachu on the Ball) for user review@pokevault.app so quick tiles render on Home (empty vault hides them). Cleaned up (DELETE /api/collection/{entry_id}) after test. Final home count = 0.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Home quick tiles only render when data.count > 0. If review user has empty collection, seed one card via POST /api/collection using session_token from POST /api/auth/login (Authorization: Bearer <session_token>). Measurement approach: for each [data-testid=quick-*] find deepest text descendant with children.length===0 and longest text; compare its getBoundingClientRect vs the tile's. SK label widths at fontSize=11px: Zapečatené=60.5, Hromadne=54.4, Rebríčky=46.5, Odznaky=45.9. Tile width at 360w = 72px, at 390w = 79.5px — all fit.",
+  "rca_of_issue": "Prior overflow was caused by letterSpacing + 2-line wrapping pushing text visually beyond rounded tile border. Fix in home.tsx (styles.quickText) sets numberOfLines={1}, adjustsFontSizeToFit, letterSpacing=0, textAlign=center, maxWidth=100%; quickBtn adds paddingHorizontal=4 and overflow=hidden. Verified measurements show all 12 labels across SK/CS/EN at 360x800 and 390x844 stay inside tile bounds with margin."
+}
