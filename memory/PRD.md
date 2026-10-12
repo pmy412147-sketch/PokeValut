@@ -104,5 +104,5 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
 ## Update — 2026-10-12 (re-setup + BYOK keys)
 - Repo already = github pmy412147-sketch/PokeValut @18ac637. Recreated lost .env files, reinstalled backend deps, seeded review@pokevault.app / ReviewPass123. Inventory test (iter 27): all endpoints + screens OK.
 - AI scan/grade now uses user's own Gemini key (GEMINI_API_KEY in backend/.env, falls back to EMERGENT_LLM_KEY), model gemini-3-flash-preview.
-- Emails (verification + password reset) now sent via user's own Resend key (RESEND_API_KEY, RESEND_FROM_EMAIL=onboarding@resend.dev). Until a domain is verified at resend.com/domains, Resend only delivers to pmy412147@gmail.com.
+- Emails (verification + password reset) sent via Emergent-managed email (EMERGENT_EMAIL_KEY, from_name Pocket) — works for all recipients, no domain needed. Resend BYOK code path kept but RESEND_API_KEY is empty.
 - Pending from user: Google OAuth client IDs, Stripe keys, own Resend domain.
