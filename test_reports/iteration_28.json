@@ -1,0 +1,37 @@
+{
+  "summary": "Verified Google OAuth env config + unchanged email auth / registration behaviour. 4/4 backend pytest cases pass against the public preview URL. Frontend login screen now renders the REAL Google Identity Services 'Continue with Google' pill button (no more 'Google sign-in not configured' fallback); the GIS iframe is loaded from accounts.google.com/gsi/button with the configured web client_id. POST /api/auth/google with a bogus token correctly returns 401 'Invalid Google ID token' (backend WARN: 'Google token verify failed'). review@pokevault.app / ReviewPass123 still signs in and routes to /home; all 5 tabs (Home/Market/Scan/Collection/Profile) render. Fresh register call returns {status: verification_sent} and backend log shows no 'Email send failed' error for the Emergent-managed email path.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "Google sign-in (web)",
+        "issue": "GIS logs '[GSI_LOGGER]: The given origin is not allowed for the given client ID.' Button renders fine but a real sign-in cannot complete from this preview URL until the user adds https://ebc84ddc-1f88-44e5-a0ad-c8012a036037.preview.emergentagent.com to the Authorized JavaScript origins of web client 294075553208-9vcuglmt3tne0gdpsahao8nejvfs2cdg in Google Cloud Console. This is a Google Cloud Console setting, NOT a code bug (noted as expected in the review request).",
+        "affected_testIDs": ["google-signin-button"]
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter28_google_email.py",
+    "/app/test_reports/pytest/iteration_28.xml"
+  ],
+  "action_items": [
+    "USER (not code): add the preview URL to Authorized JS Origins of the Google Web client 294075553208-9vcuglmt3tne0gdpsahao8nejvfs2cdg to allow actual Google sign-in from the browser preview. No code changes are needed in the app.",
+    "Optional: once a verified sending domain is configured, set RESEND_API_KEY to switch registration email delivery from Emergent-managed email to Resend (currently uses Emergent-managed, as intended)."
+  ],
+  "critical_code_review_comments": [
+    "GoogleSignInButton.web.tsx correctly gates on EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID and uses @react-oauth/google <GoogleLogin>; backend /api/auth/google verifies the ID token against the union of GOOGLE_{WEB,ANDROID,IOS}_CLIENT_ID and raises 401 on failure (server.py:339–358). Clean separation.",
+    "send_email() falls back to Emergent-managed email when RESEND_API_KEY is empty (server.py:607+). Current .env has RESEND_API_KEY empty, so Emergent path is in use — no error during this run."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter28_google_email.py (new pytest suite covering Google token validation + email login + register flow)"
+  ],
+  "success_rate": {"backend": "100% (4/4)", "frontend": "100% (login renders real Google button, password login → home, all tabs visible)"},
+  "seed_data_creation": "Used pre-seeded review@pokevault.app / ReviewPass123. Also created transient TEST_iter28_* users via /api/auth/register (no cleanup — these accounts have no further side effects).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Google OAuth client IDs now live in backend/.env (GOOGLE_WEB_CLIENT_ID + GOOGLE_ANDROID_CLIENT_ID) and frontend/.env (EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID). The Resend-vs-Emergent email branch depends on RESEND_API_KEY — currently empty, so Emergent-managed email is used. If a future iteration sets RESEND_API_KEY without verifying a sending domain, backend logs will show 'Email send failed: 403 You can only send testing emails to your own email address' (seen in older log entries pre-dating this iteration).",
+  "rca_of_issue": "n/a — this iteration is a verification run after a config-only change; all tested behaviours work as specified."
+}
