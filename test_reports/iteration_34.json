@@ -1,0 +1,19 @@
+{
+  "summary": "Config-only change verified. app.json is valid JSON (python json.tool OK). `npx expo config --json` exits 0 with no stderr errors. Resolved config: version 1.0.2, ios.bundleIdentifier com.emergent.pokemoncardtracker.pocket, ios.buildNumber '103', ios.infoPlist.ITSAppUsesNonExemptEncryption false, NSCameraUsageDescription + NSPhotoLibraryUsageDescription kept, android.package com.emergent.pokemoncardtracker.b3hhf2 unchanged. git diff shows only those app.json lines changed; no eas.json was created. Smoke test (390x844): web preview loads at /login, logging in as review@pokevault.app works and redirects to /home with the Home/Market/Scan/Collection/Profile tabs showing. No page errors.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [{"screen": "Bottom tab bar", "issues": ["Pre-existing, not a regression: the 'Collection' tab label is cut off to 'Collecti...' at 390w."]}],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_34.json"],
+  "action_items": ["Optional: fix the cut-off 'Collection' tab label (smaller font or adjustsFontSizeToFit)."],
+  "critical_code_review_comments": ["Note: the expo-camera and expo-image-picker plugin permission strings ('Pocket needs your camera...', 'Pocket needs access to pick a card photo.') are applied during prebuild and can overwrite the infoPlist NSCameraUsageDescription and NSPhotoLibraryUsageDescription values in the final Info.plist. Both are acceptable, but if you want one consistent wording, keep only one source."],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "iOS bundle ID is now com.emergent.pokemoncardtracker.pocket (App Store Connect app 'Pocket Collector'), version 1.0.2 build 103. The Android package is still ...b3hhf2. The frontend .env uses EXPO_PUBLIC_BACKEND_URL. The review user's vault is empty."
+}

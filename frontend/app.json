@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pocket",
     "slug": "frontend",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pokevault",
@@ -10,8 +10,10 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.pokemoncardtracker.b3hhf2",
+      "bundleIdentifier": "com.emergent.pokemoncardtracker.pocket",
+      "buildNumber": "103",
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Scan cards to identify and value them",
         "NSPhotoLibraryUsageDescription": "Pick a card photo to identify it"
       }
