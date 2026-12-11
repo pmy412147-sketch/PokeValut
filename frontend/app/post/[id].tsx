@@ -29,6 +29,7 @@ export default function PostDetail() {
   const { user: me } = useAuth();
 
   const [post, setPost] = useState<any | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [comments, setComments] = useState<any[]>([]);
   const [text, setText] = useState("");
   const [posting, setPosting] = useState(false);
@@ -40,7 +41,9 @@ export default function PostDetail() {
       setPost(p);
       const c = await api.listComments(String(id));
       setComments(c.comments || []);
-    } catch {}
+    } catch (e: any) {
+      if (e?.status === 404) setNotFound(true);
+    }
   }, [id]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -68,7 +71,20 @@ export default function PostDetail() {
   if (!post) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color={colors.brand} />
+        {notFound ? (
+          <>
+            <Text style={{ color: colors.onSurfaceSecondary }} testID="post-not-found">{t("content_unavailable")}</Text>
+            <TouchableOpacity
+              testID="post-not-found-back"
+              style={{ minHeight: 44, justifyContent: "center", marginTop: 12 }}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+            >
+              <Text style={{ color: colors.brand, fontWeight: "700" }}>{t("go_back")}</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <ActivityIndicator color={colors.brand} />
+        )}
       </View>
     );
   }
@@ -86,7 +102,7 @@ export default function PostDetail() {
               targetType="post"
               targetId={post.post_id}
               userId={post.user_id}
-              onBlocked={() => router.back()}
+              onBlocked={() => (router.canGoBack() ? router.back() : router.replace("/"))}
               testID="post-moderation"
             />
           ) : (

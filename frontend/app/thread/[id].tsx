@@ -101,7 +101,7 @@ export default function Thread() {
               targetType="user"
               targetId={other.user_id}
               userId={other.user_id}
-              onBlocked={() => router.back()}
+              onBlocked={() => (router.canGoBack() ? router.back() : router.replace("/"))}
               testID="thread-moderation"
             />
           ) : (

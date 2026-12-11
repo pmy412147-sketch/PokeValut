@@ -1,0 +1,44 @@
+{
+  "summary": "Tested the moderation dashboard, report resolution and blocking, on the backend and the frontend (mobile 375x667). Backend: 12 of 13 pytest pass. Admin gating, grouped open reports (report_count, sorted reasons, target preview, author), and remove, dismiss and ban all work. Ban deletes the user's sessions, makes /auth/me return 403, sets active listings to removed and makes /users/{id} return 404. Blocking hides posts, profile and listings in both directions, and /blocks plus unblock work. One CRITICAL failure: a banned user can still log in. POST /api/auth/login returns 200 with a new session_token instead of 403 'Account suspended'. Frontend: the admin 'Admin'/'Správca' section and row-admin-reports (subtitle '3 reports waiting' / 'All clear') work, as do the open/resolved tabs, report cards, confirm modal cancel/OK (card removed), the admin-empty state and the resolved tab result. Non-admins see no section, and /admin-reports shows 'Admins only' without crashing. The /blocked list, unblock and blocked-empty work. moderation-reasons-cancel works. After blocking from a direct URL, OK goes to /home. No deprecated Expo packages found.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/auth/login (also /auth/google, /auth/session, /auth/apple, /auth/verify-email)", "issue": "Banned users can still log in. auth_login (server.py ~494-517) and the other session-issuing paths never check user.banned, so they return 200 with a fresh session_token. The token then gets 403 on every authed call. The spec requires login to return 403 'Account suspended'. Fix: in _issue_session (server.py:443) or before each call to it, load the user and raise HTTPException(403, 'Account suspended for violating community rules') if banned. This also stops orphan sessions from being created.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/admin/reports?status=resolved", "issue": "After 'remove' or 'ban', the target is deleted, so _report_target can no longer find author_id. Resolved cards show 'Author: —' and lose who was punished. Store author_id and a snapshot of the target text on the report at create or resolve time."},
+      {"endpoint": "ban action", "issue": "Ban only deletes the reported item and sets active listings to removed. The banned user's other posts and comments stay visible in the feed and in comments, because the feed and comment queries never filter on banned authors."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "app/post/[id].tsx load()", "issue": "load() swallows errors (catch {} at line 43) and the screen shows a spinner while post is null (line 68). Opening a post whose author is blocked, or a post that was deleted, spins forever with no 'not found' message or back fallback. Reproduced: block B, then open /post/{B post}. listing/[id].tsx uses the same catch {} pattern.", "testID": "post-moderation", "priority": "MEDIUM"},
+      {"component": "admin-back / blocked-back", "issue": "Both call router.back() with no canGoBack() fallback. When the screen is opened by direct URL or deep link, the back button does nothing (stayed on /blocked).", "testID": "admin-back, blocked-back", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "admin-reports", "issues": ["The 'Remove content' button has #F5F5F5 text on the brand orange #F59E0B, about 2:1 contrast (fails WCAG). Use colors.onBrandPrimary, as the active tab already does.", "Action buttons have minHeight 40, below the 44pt touch target.", "After banning an author, that author's other open cards still show the 'Ban author' button until reload, because author.banned is not refreshed locally."]},
+      {"screen": "blocked", "issues": ["The unblock button is 96x36. Its height is below the 44pt minimum."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_moderation_admin_iter38.py", "/app/backend/tests/ui_seed_iter38.py", "/app/test_reports/pytest/pytest_iter38.xml"],
+  "action_items": [
+    "HIGH: Reject banned users at login and at every session-issuing endpoint (login, google, session, apple, verify-email) with 403 'Account suspended for violating community rules'. Centralizing the check in _issue_session is the easiest fix.",
+    "post/[id].tsx (and listing/[id].tsx): handle a 404 from load with a not-found or blocked state and a back or home button, instead of spinning forever.",
+    "admin-reports: use onBrandPrimary text on the orange 'Remove content' button, set action buttons to minHeight 44, and after a ban mark that author as banned on the other cards (or reload).",
+    "Store the author_id and a text snapshot on the report at resolve time so resolved cards still show the author.",
+    "Optional: hide a banned user's remaining posts and comments, and add a canGoBack() fallback to admin-back and blocked-back."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 4276 lines and should be split into routers (auth, social, moderation, market).",
+    "admin_reports loads only 200 reports and groups them with an O(n^2) list scan plus per-group DB lookups. That is fine now but should use an aggregation pipeline later.",
+    "_report_target falls back to the user branch for any unknown target_type. Validation in create_report prevents this today."
+  ],
+  "updated_files": ["/app/backend/tests/test_moderation_admin_iter38.py (new)", "/app/backend/tests/ui_seed_iter38.py (new)"],
+  "success_rate": {"backend": "92% (12/13)", "frontend": "95% (all requested flows pass; one spinner bug found on a related screen)"},
+  "seed_data_creation": "Throwaway TEST_ users A/B and TEST_UIa/TEST_UIb with their posts, comments, listings, reports and blocks were created and then deleted by id. Verified afterwards: 0 open reports, 0 blocks for the review user, review and admin not banned.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_moderation_admin_iter38.py -v (the module fixture creates and cleans up its users; register lowercases emails, so look up mongo users by the lowercase email). For UI: run `python tests/ui_seed_iter38.py seed` (state saved to /tmp/iter38_ui.json), then `python tests/ui_seed_iter38.py cleanup`. In a fresh browser context, '/' goes to /welcome-language until the language is chosen (tap continue-btn). Moderation sheet rows need about 1s of wait after opening because of the slide animation. Otherwise you get 'Element is outside of the viewport'.",
+  "rca_of_issue": "Banned login: get_current_user rejects banned users, but auth_login never checks the banned flag and always calls _issue_session. Repro: ban user B via an admin resolve with action=ban, then POST /api/auth/login as B. It returns 200 with a session_token, and /auth/me with that token returns 403."
+}

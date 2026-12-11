@@ -85,7 +85,7 @@ export default function UserProfile() {
               targetType="user"
               targetId={u.user_id}
               userId={u.user_id}
-              onBlocked={() => router.back()}
+              onBlocked={() => (router.canGoBack() ? router.back() : router.replace("/"))}
               testID="user-moderation"
             />
           ) : (

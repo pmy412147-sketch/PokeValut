@@ -256,6 +256,12 @@ export default function Profile() {
     other: t("pdf_other"),
     footer: t("pdf_footer"),
   };
+  const [adminInfo, setAdminInfo] = useState<{ is_admin: boolean; open_reports: number } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      api.adminMe().then(setAdminInfo).catch(() => setAdminInfo(null));
+    }, []),
+  );
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteErr, setDeleteErr] = useState<string | null>(null);
@@ -539,8 +545,27 @@ export default function Profile() {
           />
         </View>
 
+        {adminInfo?.is_admin ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>{t("adm_section")}</Text>
+            <Row
+              icon="shield-half-outline"
+              title={t("adm_title")}
+              subtitle={adminInfo.open_reports > 0 ? `${adminInfo.open_reports} ${t("adm_waiting")}` : t("adm_all_clear")}
+              onPress={() => router.push("/admin-reports")}
+              testID="row-admin-reports"
+            />
+          </View>
+        ) : null}
+
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>{t("section_help")}</Text>
+          <Row
+            icon="ban-outline"
+            title={t("pf_blocked_users")}
+            onPress={() => router.push("/blocked")}
+            testID="row-blocked-users"
+          />
           <Row
             icon="mail-outline"
             title={t("pf_support")}

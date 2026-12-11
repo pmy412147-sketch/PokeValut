@@ -61,6 +61,12 @@ export const reportContent = (target_type: string, target_id: string, reason?: s
 export const blockUser = (userId: string) => req<any>(`/api/users/${userId}/block`, { method: "POST" });
 export const unblockUser = (userId: string) => req<any>(`/api/users/${userId}/block`, { method: "DELETE" });
 export const getSupport = () => req<{ email: string | null }>("/api/support", { auth: false });
+export const getBlocks = () => req<{ blocks: { user_id: string; user: any }[] }>("/api/blocks");
+export const adminMe = () => req<{ is_admin: boolean; open_reports: number }>("/api/admin/me");
+export const adminReports = (status: "open" | "resolved") =>
+  req<{ reports: any[] }>(`/api/admin/reports?status=${status}`);
+export const adminResolve = (reportId: string, action: "remove" | "ban" | "dismiss") =>
+  req<any>(`/api/admin/reports/${reportId}/resolve`, { method: "POST", body: JSON.stringify({ action }) });
 export const registerEmail = (email: string, password: string, name?: string) =>
   req<{ status: string; email: string }>("/api/auth/register", {
     method: "POST",

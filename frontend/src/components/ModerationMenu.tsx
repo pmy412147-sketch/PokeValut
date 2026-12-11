@@ -96,6 +96,7 @@ export default function ModerationMenu({
                 {REASONS.map((r) => (
                   <Row key={r} icon="chevron-forward" label={t(r)} onPress={() => report(r)} testID={`moderation-${r}`} disabled={busy} />
                 ))}
+                <Row icon="close" label={t("cancel")} onPress={close} testID="moderation-reasons-cancel" />
               </>
             )}
             {step === "confirmBlock" && (

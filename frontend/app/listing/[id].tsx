@@ -47,8 +47,22 @@ export default function ListingDetail() {
 
   useEffect(() => { load(); }, [load]);
 
-  if (loading || !l) {
+  if (loading) {
     return <View style={styles.center}><ActivityIndicator color={colors.brand} /></View>;
+  }
+  if (!l) {
+    return (
+      <View style={styles.center}>
+        <Text style={{ color: colors.onSurfaceSecondary }} testID="listing-not-found">{t("content_unavailable")}</Text>
+        <TouchableOpacity
+          testID="listing-not-found-back"
+          style={{ minHeight: 44, justifyContent: "center", marginTop: 12 }}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+        >
+          <Text style={{ color: colors.brand, fontWeight: "700" }}>{t("go_back")}</Text>
+        </TouchableOpacity>
+      </View>
+    );
   }
 
   const isMe = me?.user_id === l.seller_id;
@@ -85,7 +99,7 @@ export default function ListingDetail() {
                 targetType="listing"
                 targetId={l.listing_id}
                 userId={l.seller_id}
-                onBlocked={() => router.back()}
+                onBlocked={() => (router.canGoBack() ? router.back() : router.replace("/"))}
                 testID="listing-moderation"
               />
             ) : <View style={{ width: 40 }} />}

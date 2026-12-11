@@ -281,6 +281,8 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
     user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
+    if user.get("banned"):
+        raise HTTPException(status_code=403, detail="Account suspended for violating community rules")
     return user
 
 
@@ -400,6 +402,9 @@ async def auth_google(body: GoogleLoginBody):
             "last_login": now,
         })
 
+    _b = await db.users.find_one({"user_id": user_id}, {"_id": 0, "banned": 1})
+    if _b and _b.get("banned"):
+        raise HTTPException(status_code=403, detail="Account suspended for violating community rules")
     session_token = secrets.token_urlsafe(32)
     await db.user_sessions.insert_one({
         "session_token": session_token,
@@ -439,6 +444,9 @@ def _verify_password(password: str, stored_hash: Optional[str]) -> bool:
 
 
 async def _issue_session(user_id: str) -> str:
+    u = await db.users.find_one({"user_id": user_id}, {"_id": 0, "banned": 1})
+    if u and u.get("banned"):
+        raise HTTPException(status_code=403, detail="Account suspended for violating community rules")
     now = datetime.now(timezone.utc)
     session_token = secrets.token_urlsafe(32)
     await db.user_sessions.insert_one({
@@ -2038,11 +2046,13 @@ async def users_search(q: str = "", limit: int = 20):
 
 
 @api.get("/users/{handle_or_id}")
-async def get_user(handle_or_id: str):
+async def get_user(handle_or_id: str, authorization: Optional[str] = Header(None)):
     u = await db.users.find_one(
         {"$or": [{"handle": handle_or_id.lower()}, {"user_id": handle_or_id}]}, {"_id": 0}
     )
-    if not u:
+    if not u or u.get("banned"):
+        raise HTTPException(status_code=404, detail="User not found")
+    if u["user_id"] in await _blocked_ids(await _viewer_id(authorization)):
         raise HTTPException(status_code=404, detail="User not found")
     # counts
     followers = await db.follows.count_documents({"followee_id": u["user_id"]})
@@ -2104,7 +2114,9 @@ async def follow_status(user_id: str, user: dict = Depends(get_current_user)):
 
 
 @api.get("/users/{user_id}/listings")
-async def user_listings(user_id: str):
+async def user_listings(user_id: str, authorization: Optional[str] = Header(None)):
+    if user_id in await _blocked_ids(await _viewer_id(authorization)):
+        return {"listings": []}
     listings = await db.listings.find(
         {"seller_id": user_id, "status": "active"}, {"_id": 0}
     ).sort("created_at", -1).to_list(100)
@@ -2427,6 +2439,8 @@ async def get_post(post_id: str, authorization: Optional[str] = Header(None)):
         s = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
         if s:
             viewer_id = s.get("user_id")
+    if p.get("user_id") in await _blocked_ids(viewer_id):
+        raise HTTPException(status_code=404, detail="Not found")
     return await _enrich_post(p, viewer_id)
 
 
@@ -2589,6 +2603,9 @@ async def auth_apple(body: AppleLoginBody):
         if email:
             doc["email"] = email
         await db.users.insert_one(doc)
+    _b = await db.users.find_one({"user_id": user_id}, {"_id": 0, "banned": 1})
+    if _b and _b.get("banned"):
+        raise HTTPException(status_code=403, detail="Account suspended for violating community rules")
     session_token = secrets.token_urlsafe(32)
     await db.user_sessions.insert_one({
         "session_token": session_token, "user_id": user_id,
@@ -2652,7 +2669,7 @@ async def create_report(body: ReportBody, user: dict = Depends(get_current_user)
         try:
             await send_email(
                 to=support,
-                subject=f"[Pocket] New report: {body.target_type} {body.target_id}",
+                subject=f"[Pocket] Nové nahlásenie: {body.target_type} — otvor Profil → Moderácia",
                 html=(f"<p>User <b>{user['user_id']}</b> reported <b>{body.target_type}</b> "
                       f"<code>{body.target_id}</code>.</p><p>Reason: {doc['reason'] or '-'}</p>"),
             )
@@ -2713,6 +2730,116 @@ async def list_blocks(user: dict = Depends(get_current_user)):
 @api.get("/support")
 async def support_info():
     return {"email": os.environ.get("SUPPORT_EMAIL")}
+
+
+
+# ==========================
+# Moderation dashboard (admins = ADMIN_EMAILS)
+# ==========================
+ADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
+
+
+def _is_admin(user: dict) -> bool:
+    return bool(user.get("email")) and user["email"].lower() in ADMIN_EMAILS
+
+
+async def require_admin(user: dict = Depends(get_current_user)) -> dict:
+    if not _is_admin(user):
+        raise HTTPException(status_code=403, detail="Admins only")
+    return user
+
+
+@api.get("/admin/me")
+async def admin_me(user: dict = Depends(get_current_user)):
+    is_admin = _is_admin(user)
+    open_count = await db.reports.count_documents({"status": "open"}) if is_admin else 0
+    return {"is_admin": is_admin, "open_reports": open_count}
+
+
+async def _report_target(t: str, tid: str) -> dict:
+    """Preview of reported content + its author id."""
+    if t == "post":
+        d = await db.posts.find_one({"post_id": tid}, {"_id": 0}) or {}
+        return {"exists": bool(d), "author_id": d.get("user_id"), "text": d.get("text") or d.get("caption"), "image": d.get("image_url") or d.get("image")}
+    if t == "comment":
+        d = await db.comments.find_one({"comment_id": tid}, {"_id": 0}) or {}
+        return {"exists": bool(d), "author_id": d.get("user_id"), "text": d.get("text")}
+    if t == "listing":
+        d = await db.listings.find_one({"listing_id": tid}, {"_id": 0}) or {}
+        return {"exists": bool(d), "author_id": d.get("seller_id"), "text": d.get("description") or d.get("note"), "price": d.get("price")}
+    if t == "message":
+        d = await db.messages.find_one({"msg_id": tid}, {"_id": 0}) or {}
+        return {"exists": bool(d), "author_id": d.get("from_id"), "text": d.get("text")}
+    d = await db.users.find_one({"user_id": tid}, {"_id": 0}) or {}
+    return {"exists": bool(d), "author_id": tid, "text": d.get("bio")}
+
+
+@api.get("/admin/reports")
+async def admin_reports(status: str = "open", _: dict = Depends(require_admin)):
+    docs = await db.reports.find({"status": status}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    out, seen = [], set()
+    for r in docs:
+        key = (r["target_type"], r["target_id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        same = [x for x in docs if (x["target_type"], x["target_id"]) == key]
+        target = await _report_target(*key)
+        author = await db.users.find_one({"user_id": target.get("author_id")}, {"_id": 0}) if target.get("author_id") else None
+        reporter = await db.users.find_one({"user_id": r["user_id"]}, {"_id": 0})
+        out.append({
+            "report_id": r["report_id"],
+            "target_type": r["target_type"],
+            "target_id": r["target_id"],
+            "reasons": sorted({x.get("reason") or "-" for x in same}),
+            "report_count": len(same),
+            "created_at": r["created_at"].isoformat() if hasattr(r["created_at"], "isoformat") else r["created_at"],
+            "status": r["status"],
+            "resolution": r.get("resolution"),
+            "target": target,
+            "author": {**_public_user(author), "banned": bool(author.get("banned"))} if author else None,
+            "reporter": _public_user(reporter) if reporter else None,
+        })
+    return {"reports": out}
+
+
+class ResolveBody(BaseModel):
+    action: str  # remove | ban | dismiss
+
+
+@api.post("/admin/reports/{report_id}/resolve")
+async def admin_resolve(report_id: str, body: ResolveBody, admin: dict = Depends(require_admin)):
+    if body.action not in ("remove", "ban", "dismiss"):
+        raise HTTPException(status_code=400, detail="Invalid action")
+    r = await db.reports.find_one({"report_id": report_id}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="Report not found")
+    t, tid = r["target_type"], r["target_id"]
+    target = await _report_target(t, tid)
+    if body.action in ("remove", "ban"):
+        if t == "post":
+            await db.posts.delete_one({"post_id": tid})
+            await db.comments.delete_many({"post_id": tid})
+        elif t == "comment":
+            c = await db.comments.find_one({"comment_id": tid}, {"_id": 0})
+            await db.comments.delete_one({"comment_id": tid})
+            if c:
+                await db.posts.update_one({"post_id": c["post_id"]}, {"$inc": {"comment_count": -1}})
+        elif t == "listing":
+            await db.listings.delete_one({"listing_id": tid})
+        elif t == "message":
+            await db.messages.delete_one({"msg_id": tid})
+    author_id = target.get("author_id")
+    if (body.action == "ban" or (body.action == "remove" and t == "user")) and author_id and author_id != admin["user_id"]:
+        await db.users.update_one({"user_id": author_id}, {"$set": {"banned": True, "banned_at": datetime.now(timezone.utc)}})
+        await db.user_sessions.delete_many({"user_id": author_id})
+        await db.listings.update_many({"seller_id": author_id, "status": "active"}, {"$set": {"status": "removed"}})
+    await db.reports.update_many(
+        {"target_type": t, "target_id": tid, "status": "open"},
+        {"$set": {"status": "resolved", "resolution": body.action, "resolved_by": admin["user_id"],
+                  "resolved_at": datetime.now(timezone.utc)}},
+    )
+    return {"status": "ok", "action": body.action}
 
 
 @app.on_event("startup")
