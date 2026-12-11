@@ -21,6 +21,8 @@ import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
 import * as api from "@/src/api/client";
 import { useT } from "@/src/i18n";
+import { QuotaChip, UpgradeSheet, useScanQuota, shouldNudge } from "@/src/components/ScanQuota";
+import { useSubscription } from "@/src/lib/revenuecat";
 
 type ScanResult = {
   recognition: any;
@@ -41,6 +43,9 @@ export default function Scan() {
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkQueue, setBulkQueue] = useState<ScanResult[]>([]);
   const [adding, setAdding] = useState(false);
+  const { quota, refresh: refreshQuota } = useScanQuota();
+  const { isSubscribed } = useSubscription();
+  const [sheet, setSheet] = useState(false);
 
   useEffect(() => {
     if (permission && !permission.granted && permission.canAskAgain) {
@@ -49,6 +54,11 @@ export default function Scan() {
   }, [permission, requestPermission]);
 
   const doScan = async (b64: string) => {
+    if (!isSubscribed && quota && (quota.remaining ?? 1) <= 0) {
+      setError("__limit__");
+      setSheet(true);
+      return;
+    }
     setScanning(true);
     setError(null);
     setResult(null);
@@ -61,9 +71,13 @@ export default function Scan() {
         setBulkQueue((prev) => [...prev, r]);
         setTimeout(() => setResult(null), 1200);
       }
+      refreshQuota().then(async (q) => {
+        if (q && !isSubscribed && (await shouldNudge(q.remaining))) setSheet(true);
+      });
     } catch (e: any) {
       if (e?.status === 429) {
         setError("__limit__");
+        setSheet(true);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       } else {
         setError("__reco__");
@@ -202,10 +216,20 @@ export default function Scan() {
               {bulkMode ? `${t("scan_bulk")} (${bulkQueue.length})` : t("scan_bulk")}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={pickFromLibrary} style={styles.iconBtn}>
-            <Ionicons name="images-outline" size={22} color={colors.onSurface} />
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", gap: spacing.sm }}>
+            <TouchableOpacity
+              onPress={() => router.push("/box-scan")}
+              style={styles.iconBtn}
+              testID="scan-box-button"
+            >
+              <Ionicons name="cube-outline" size={22} color={colors.onSurface} />
+            </TouchableOpacity>
+            <TouchableOpacity testID="scan-gallery-button" onPress={pickFromLibrary} style={styles.iconBtn}>
+              <Ionicons name="images-outline" size={22} color={colors.onSurface} />
+            </TouchableOpacity>
+          </View>
         </View>
+        <QuotaChip quota={quota} />
       </SafeAreaView>
 
       {/* Live overlay HUD (AR-style) showing recognition result over reticle */}
@@ -300,6 +324,7 @@ export default function Scan() {
           </TouchableOpacity>
         )}
       </SafeAreaView>
+      <UpgradeSheet visible={sheet} remaining={quota?.remaining ?? 0} onClose={() => setSheet(false)} />
     </View>
   );
 }

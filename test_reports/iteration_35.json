@@ -1,0 +1,39 @@
+{
+  "summary": "Tested the box scanner (backend and UI), the scan-quota chip and the UpgradeSheet nudge on the scan tab and box scan screen, plus a regression pass over login, home and collection. Backend: 6/6 pytest pass. POST /api/scan/box with the Surging Sparks image returns set sv08 'Surging Sparks' and 12 top_cards sorted by price descending, each with card_id, name and price. The sealed list has the Surging Sparks ETB and Booster Box, both with gain_pct. A repeat call returns cache_hit true and uses no quota. A non-cached call (mirrored image) uses exactly 1 scan. At count 30, a new image returns 429 without using a scan, and cached images still return 200. Unauthenticated calls are rejected. Frontend (390x844, SK): the chip shows 'X/30 skenov zostáva' and tapping it opens /premium. scan-box-button opens /box-scan. A gallery upload shows the result with set name, sealed value (ETB €55, +10.02%) and 12 box-hit rows. Tapping a hit opens /card/sv08-238, and the in-app back button keeps the result. box-scan-view-set opens /set/sv08. Nudge: at remaining 10 the sheet appears (count 10, upgrade-sheet-cta -> /premium, upgrade-sheet-later closes it). At remaining 9 no sheet appears. At 429 the sheet shows 0 and the upsell_title_out text. The same holds on the scan tab with a Charmander card scan (sheet at 9; none on the next scan; 429 sheet). Login, home and collection still work. Main finding: card scans (/api/scan) use a scan even on a cache hit; box scans do not. No deprecated Expo packages found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/scan", "issue": "Quota is charged before the cache lookup (_check_and_bump_scan_quota at server.py:1246, before _identify_one). Rescanning the same card image is a free cache hit with no LLM call, but still uses 1 of the 30 free scans. Reproduced: the same Charmander image twice took remaining 9 -> 8, and the backend log shows only one LiteLLM call. This does not match /api/scan/box, which skips quota on a cache hit."},
+      {"endpoint": "POST /api/scan/box and /api/scan", "issue": "Quota is used before the vision call and never refunded when vision fails (502), TCGdex is down (503) or no set matches. No-match box results are not cached either, so each retry of the same photo uses another scan (server.py:1341-1363)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "box-scan result persistence", "issue": "On web, the browser Back button from card detail remounts /box-scan and the result is lost. The in-app back button keeps it. Low priority, web only.", "testID": "box-scan-result", "priority": "low"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Scan tab", "issues": ["scan-box-button and the gallery icon button are 40x40, below the 44pt minimum touch target"]},
+      {"screen": "Box scan", "issues": ["The 'Alebo vyber fotku z galérie' secondary button label wraps to 2 lines at 390px width", "The set subtitle shows 'Other · 252 kariet'. 'Other' comes from recognition product_type for a logo-only photo and looks odd to users"]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_box_scan_quota_iter35.py", "/app/test_reports/pytest/pytest_iter35.xml"],
+  "action_items": [
+    "Decide on and align quota charging: in /api/scan, either charge only for non-cached scans (move the quota bump into _identify_one after the cache miss, as box scan does) or document that cached card scans count",
+    "Optional: refund the quota (inc -1) when a vision call fails or a box scan returns no set match",
+    "Optional: raise iconBtn on the scan tab to 44x44"
+  ],
+  "critical_code_review_comments": [
+    "ScanQuota.shouldNudge calls JSON.stringify and JSON.parse itself, but src/utils/storage already serializes values. This double-encodes the value (it works, but goes against the storage util's documented contract)",
+    "Within 24h of the 10-threshold nudge, the 5 and 3 thresholds are skipped silently and never shown later unless the user is still in that band after 24h. This matches the 'max once per 24h' spec, just noting it",
+    "On 429, the UpgradeSheet uses the cached quota.remaining without refreshing it. If the quota changed on another device, the sheet can show a stale number with the non-'out' title"
+  ],
+  "updated_files": ["/app/frontend/app/(tabs)/scan.tsx (added testID=\"scan-gallery-button\" to the gallery icon button)"],
+  "success_rate": {"backend": "100%", "frontend": "100% of requested flows (1 low-priority web-only back-nav issue)"},
+  "seed_data_creation": "No users or records created. 2 new scan_cache entries (mirrored Surging Sparks box, Charmander Base #46) were created as a side effect of the AI scans. The review user's scan_quota lifetime count was reset to 0 at the end.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Test images: /tmp/box.png (Surging Sparks logo, already cached), /tmp/boxbody.json, /tmp/char.png (Charmander base1-46 from tcgdex, cached for card scan), and /tmp/box_rot.jpg and /tmp/char_rot.jpg (not cached; use them for 429 tests, since quota is checked before the AI call so there is no AI cost). Set the language with localStorage pv_lang='\"sk\"' and pv_lang_chosen='true'. Each browser_automation run is a fresh context, so localStorage scan_nudge_state starts empty. The quota can be changed mid-script with subprocess mongosh. The review user is not premium. The app has no RevenueCat (react-native-purchases is not installed).",
+  "rca_of_issue": "Cached card rescans use quota because scan_card() calls _check_and_bump_scan_quota before _identify_one, and _identify_one does the phash cache lookup. scan_box does the cache lookup first, then bumps the quota."
+}

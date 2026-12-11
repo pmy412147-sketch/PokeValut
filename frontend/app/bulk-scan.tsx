@@ -21,6 +21,8 @@ import { type as typography } from "@/src/theme/type";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import * as api from "@/src/api/client";
 import { useT } from "@/src/i18n";
+import { useSubscription } from "@/src/lib/revenuecat";
+import { useScanQuota } from "@/src/components/ScanQuota";
 
 type Result = {
   index: number;
@@ -32,6 +34,8 @@ type Result = {
 export default function BulkScanScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { isSubscribed } = useSubscription();
+  const { quota } = useScanQuota();
   const { t } = useT();
   const { format } = useCurrency();
   const [picked, setPicked] = useState<{ uri: string; b64: string }[]>([]);
@@ -86,6 +90,10 @@ export default function BulkScanScreen() {
 
   const runBulkScan = async () => {
     if (picked.length === 0) return;
+    if (!isSubscribed && quota && (quota.remaining ?? 0) < picked.length) {
+      router.push("/premium");
+      return;
+    }
     setScanning(true);
     try {
       const r = await api.scanBulk(picked.map((p) => p.b64));

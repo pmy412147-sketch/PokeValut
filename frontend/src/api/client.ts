@@ -107,6 +107,8 @@ export const getCardHistory = (id: string, days = 30) =>
 // Scan
 export const scan = (image_base64: string) =>
   req<any>("/api/scan", { method: "POST", body: JSON.stringify({ image_base64 }) });
+export const scanBox = (image_base64: string) =>
+  req<any>("/api/scan/box", { method: "POST", body: JSON.stringify({ image_base64 }) });
 export const scanBulk = (images: string[]) =>
   req<{ results: any[] }>("/api/scan/bulk", {
     method: "POST",

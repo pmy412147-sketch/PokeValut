@@ -16,6 +16,16 @@ import { WebGoogleProvider } from "@/src/auth/WebGoogleProvider";
 import { CurrencyProvider } from "@/src/context/CurrencyContext";
 import { OwnedProvider } from "@/src/context/OwnedContext";
 import { LanguageProvider } from "@/src/i18n";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { initializeRevenueCat, SubscriptionProvider } from "@/src/lib/revenuecat";
+import { RevenueCatIdentity } from "@/src/lib/RevenueCatIdentity";
+
+const queryClient = new QueryClient();
+try {
+  initializeRevenueCat();
+} catch (err) {
+  console.warn("RevenueCat unavailable:", err);
+}
 
 LogBox.ignoreAllLogs(true);
 SplashScreen.preventAutoHideAsync();
@@ -81,6 +91,9 @@ export default function RootLayout() {
           <ErrorBoundary>
             <WebGoogleProvider>
               <AuthProvider>
+               <QueryClientProvider client={queryClient}>
+               <SubscriptionProvider>
+               <RevenueCatIdentity>
                 <LanguageProvider>
                   <CurrencyProvider>
                     <OwnedProvider>
@@ -95,6 +108,9 @@ export default function RootLayout() {
                     </OwnedProvider>
                   </CurrencyProvider>
                 </LanguageProvider>
+               </RevenueCatIdentity>
+               </SubscriptionProvider>
+               </QueryClientProvider>
               </AuthProvider>
             </WebGoogleProvider>
           </ErrorBoundary>

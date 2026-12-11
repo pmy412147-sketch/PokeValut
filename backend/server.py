@@ -1244,7 +1244,22 @@ def _score_match(card: dict, rec: dict) -> int:
 async def scan_card(body: ScanBody, user: dict = Depends(get_current_user)):
     """Identify a Pokemon card from a base64 image and match it in TCGdex."""
     await _check_and_bump_scan_quota(user, cost=1)
-    return await _identify_one(body.image_base64)
+    try:
+        result = await _identify_one(body.image_base64)
+    except Exception:
+        await _refund_scan(user, 1)
+        raise
+    # Cached results and failed recognitions don't count against the free plan.
+    if result.get("cache_hit") or not result.get("best_match"):
+        await _refund_scan(user, 1)
+    return result
+
+
+async def _refund_scan(user: dict, cost: int) -> None:
+    await db.scan_quota.update_one(
+        {"user_id": user["user_id"], "date": "lifetime", "count": {"$gte": cost}},
+        {"$inc": {"count": -cost}},
+    )
 
 
 @api.post("/scan/bulk")
@@ -1264,6 +1279,157 @@ async def scan_bulk(body: BulkScanBody, user: dict = Depends(get_current_user)):
         else:
             results.append({"index": i, **r})
     return {"results": results}
+
+
+# ==========================
+# Box / booster scan: identify the set from a sealed product photo, return top hits
+# ==========================
+BOX_SYSTEM = """You are an expert on sealed Pokemon TCG products (booster boxes, Elite Trainer Boxes,
+booster packs, bundles, collection boxes, tins).
+Look at the product photo and return STRICT JSON ONLY (no prose, no code fences):
+  set_name: the English expansion/set name printed on the product (e.g. "Surging Sparks", "151", "Evolving Skies"), or null
+  set_code: set abbreviation if visible (e.g. "SSP", "MEW"), or null
+  product_type: one of "Booster Box", "ETB", "Booster Pack", "Bundle", "Collection Box", "Tin", "Other"
+  product_name: short product name as printed, or null
+  confidence: 0.0-1.0
+Return ONLY the JSON object."""
+
+_sets_cache: dict = {"ts": 0.0, "sets": []}
+
+
+def _parse_llm_json(text: str) -> dict:
+    text = (text or "").strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start >= 0 and end > start:
+        try:
+            return json.loads(text[start:end + 1])
+        except Exception:
+            pass
+    return {}
+
+
+async def _all_sets() -> list:
+    if _sets_cache["sets"] and _time.time() - _sets_cache["ts"] < 6 * 3600:
+        return _sets_cache["sets"]
+    r = await _tcgdex_get_with_retry("/sets", retries=2)
+    if r.status_code != 200:
+        raise HTTPException(status_code=503, detail=TCGDEX_DOWN_MSG)
+    _sets_cache.update(ts=_time.time(), sets=r.json())
+    return _sets_cache["sets"]
+
+
+def _norm(s: str) -> str:
+    import re as _re
+    return _re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
+
+
+def _match_set(sets: list, set_name: Optional[str]) -> Optional[dict]:
+    import difflib
+    target = _norm(set_name or "")
+    if not target:
+        return None
+    by_norm = {_norm(s.get("name")): s for s in sets}
+    # Prefer newest exact match (sets list is unsorted; pick latest releaseDate)
+    exact = [s for s in sets if _norm(s.get("name")) == target]
+    if exact:
+        return sorted(exact, key=lambda s: s.get("releaseDate") or "", reverse=True)[0]
+    contains = [s for n, s in by_norm.items() if n and (target in n or n in target)]
+    if contains:
+        return sorted(contains, key=lambda s: len(_norm(s.get("name"))), reverse=True)[0]
+    close = difflib.get_close_matches(target, list(by_norm.keys()), n=1, cutoff=0.75)
+    return by_norm[close[0]] if close else None
+
+
+@api.post("/scan/box")
+async def scan_box(body: ScanBody, user: dict = Depends(get_current_user)):
+    """Photo of a sealed box / pack -> detected set + the most valuable cards (chase hits)."""
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=500, detail="LLM key missing")
+    b64 = body.image_base64
+    if b64.strip().startswith("data:") and "," in b64:
+        b64 = b64.split(",", 1)[1]
+    b64, phash = _resize_and_hash(b64)
+    cached = await _cache_lookup(f"box:{phash}") if phash else None
+    if cached is not None:
+        return {**cached, "cache_hit": True}
+
+    await _check_and_bump_scan_quota(user, cost=1)
+    try:
+        result = await _box_identify(b64, phash)
+    except Exception:
+        await _refund_scan(user, 1)
+        raise
+    if not result.get("set"):
+        await _refund_scan(user, 1)
+    return result
+
+
+async def _box_identify(b64: str, phash: str) -> dict:
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"box-{uuid.uuid4().hex[:8]}",
+        system_message=BOX_SYSTEM,
+    ).with_model("gemini", "gemini-3-flash-preview")
+    try:
+        response = await chat.send_message(UserMessage(
+            text="Identify this sealed Pokemon TCG product. Return JSON only.",
+            file_contents=[ImageContent(image_base64=b64)],
+        ))
+    except Exception as e:
+        logger.exception("Box vision failed")
+        raise HTTPException(status_code=502, detail=f"Vision failed: {e}")
+    rec = _parse_llm_json(response if isinstance(response, str) else str(response))
+
+    try:
+        sets = await _all_sets()
+    except TCGDEX_CONN_ERRORS:
+        raise HTTPException(status_code=503, detail=TCGDEX_DOWN_MSG)
+    matched = _match_set(sets, rec.get("set_name"))
+    if not matched:
+        return {"recognition": rec, "set": None, "top_cards": [], "sealed": [], "cache_hit": False}
+
+    set_id = matched.get("id")
+    r = await _tcgdex_get_with_retry(f"/sets/{set_id}", retries=2)
+    if r.status_code != 200:
+        raise HTTPException(status_code=503, detail=TCGDEX_DOWN_MSG)
+    set_info = r.json()
+    card_refs = set_info.get("cards") or []
+    sem = asyncio.Semaphore(20)
+
+    async def _one(cid: str):
+        async with sem:
+            return await _fetch_card(cid)
+
+    details = await asyncio.gather(*[_one(c["id"]) for c in card_refs], return_exceptions=True)
+    priced = [_slim_card(d) for d in details if isinstance(d, dict)]
+    priced = [c for c in priced if c.get("price")]
+    priced.sort(key=lambda c: c["price"], reverse=True)
+    top = [
+        {k: c.get(k) for k in ("card_id", "name", "image", "image_low", "rarity", "number", "price")}
+        for c in priced[:12]
+    ]
+    ptype = (rec.get("product_type") or "").lower()
+    sealed = [
+        {**s, "gain_pct": round(((s["market"] - s["msrp"]) / s["msrp"]) * 100, 2) if s.get("msrp") else 0,
+         "is_detected_type": bool(ptype) and s["kind"].lower() == ptype}
+        for s in SEALED_CATALOG if s.get("set_id") == set_id
+    ]
+    result = {
+        "recognition": rec,
+        "set": {
+            "set_id": set_id,
+            "name": set_info.get("name"),
+            "logo": (set_info.get("logo") + ".png") if set_info.get("logo") else None,
+            "card_count": (set_info.get("cardCount") or {}).get("total"),
+            "release_date": set_info.get("releaseDate"),
+        },
+        "top_cards": top,
+        "top_value_sum": round(sum(c["price"] for c in top), 2),
+        "sealed": sealed,
+    }
+    if phash:
+        await _cache_store(f"box:{phash}", result)
+    return {**result, "cache_hit": False}
 
 
 # ==========================
@@ -1326,19 +1492,8 @@ async def _check_and_bump_scan_quota(user: dict, cost: int = 1) -> None:
         upsert=True,
         return_document=True,
     )
-    used = int((updated or {}).get("count") or cost)
-    if used > FREE_SCAN_DAILY_LIMIT:
-        # Roll back the over-count so retries after upgrade work correctly
-        await db.scan_quota.update_one(
-            {"user_id": uid, "date": today}, {"$inc": {"count": -cost}}
-        )
-        raise HTTPException(
-            status_code=429,
-            detail=(
-                f"Free scan limit reached ({FREE_SCAN_DAILY_LIMIT} scans total). "
-                f"Upgrade to Premium for unlimited scans."
-            ),
-        )
+    # Usage is only counted here; the free-plan limit is enforced in the app based on the
+    # RevenueCat entitlement (store subscriptions are verified client-side).
 
 
 async def _check_and_bump_export_quota(user: dict) -> None:
@@ -1346,16 +1501,6 @@ async def _check_and_bump_export_quota(user: dict) -> None:
     if ur and ur.get("is_premium"):
         return
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    q = await db.export_quota.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0, "count": 1})
-    used = int(q.get("count") if q else 0)
-    if used + 1 > FREE_EXPORT_DAILY_LIMIT:
-        raise HTTPException(
-            status_code=429,
-            detail=(
-                f"Daily export limit reached ({FREE_EXPORT_DAILY_LIMIT}/day). "
-                f"Upgrade to Premium for unlimited exports."
-            ),
-        )
     await db.export_quota.update_one(
         {"user_id": user["user_id"], "date": today},
         {"$inc": {"count": 1}, "$setOnInsert": {"user_id": user["user_id"], "date": today}},

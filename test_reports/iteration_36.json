@@ -1,0 +1,43 @@
+{
+  "summary": "RevenueCat migration test. Backend 7/7 pass: /api/quota shape, no server 429 at the 30-scan limit, a cache-hit does not add to the count, and there are no RC backend endpoints. Free-user gating works on the Scan tab and in box-scan: upgrade-sheet appears and no POST /api/scan is sent. The paywall renders correctly: perks, Monthly $9.99 / Yearly $79.99 from the offering, annual preselected, -33% badge, a simulated-purchase label, restore, terms and privacy. CRITICAL: subscribe-btn is ALWAYS stuck disabled, for the review user and for every newly registered user. Cause: Purchases.logIn aliases the startup anonymous RC user, so CustomerInfo.originalAppUserId stays '$RCAnonymousID:...' forever. identityReady is then permanently false and the purchase guard would also throw identity_not_ready. With a TEMPORARY local patch (now reverted) the rest of the flow worked end to end: confirm modal -> Test Store dialog -> 'Test valid purchase' -> POST receipts returned entitlements ['pro'] and subscriptions ['pro.annual'] (provisioning OK). The premium-message welcome appeared, the Scan/box chips showed 'Unlimited', the scan ran with no upgrade-sheet, and restore said 'Purchases restored'. Second bug: the premium-active pill does NOT appear right after the purchase. The screen keeps showing the plans and subscribe-btn until the user opens it again, because the purchase/restore mutations never write the returned CustomerInfo into the react-query cache. Regression: login, home, collection and box-scan render, with no page errors from react-native-purchases on web.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "users.is_premium / /api/stripe/webhook", "issue": "Legacy Stripe is_premium field and webhook still exist and still bypass quota counting. It is harmless, but it is a second premium source next to the RC entitlement. Consider removing it, or keep it for legacy users only."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Premium paywall subscribe button", "issue": "Permanently disabled (aria-disabled=true) for every user, so nobody can buy. identityReady (revenuecat.tsx:~67) requires originalAppUserId not to start with '$RCAnonymousID:'. RC sets original_app_user_id to the anonymous id when logIn aliases a new app user id. Network proof: POST /v1/subscribers/identify returned 201 with original_app_user_id=$RCAnonymousID:a793..., and GET /subscribers/user_7a6e... returned the same value.", "testID": "subscribe-btn", "priority": "CRITICAL"},
+      {"component": "Premium screen after purchase", "issue": "After a successful Test Store purchase only premium-message is shown. premium-active does not appear and the plans/subscribe-btn stay visible until the screen is reopened. purchaseMutation/restoreMutation return customerInfo but never call queryClient.setQueryData(['revenuecat','customer-info'], info), and the update listener does not fire on web.", "testID": "premium-active", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "RevenueCat identity gate", "issue": "Playbook identity check fails: originalAppUserId starts with $RCAnonymousID for review@pokevault.app (user_9563a19c16c7) and for fresh users. Purchases.configure() is called at startup with no appUserID, so an anonymous user is created first and logIn then aliases it.", "affected_testIDs": ["subscribe-btn"]}
+    ],
+    "design_issues": [
+      {"screen": "premium", "issues": ["The 'Preview: purchases are simulated (test store).' caption sits right under subscribe-btn with no top margin (add ~8px)", "premium-terms / premium-privacy touch targets are 30px tall (<44)", "No manage-subscription-btn after subscribing on the test store (managementURL is null). That is expected on web; check it on a native build"]},
+      {"screen": "bulk-scan", "issue_note": "", "issues": ["At the limit, bulk-scan jumps straight to /premium instead of showing the UpgradeSheet used on scan/box-scan. This is inconsistent UX."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_revenuecat_quota_iter36.py", "/app/test_reports/pytest/iter36.xml"],
+  "action_items": [
+    "CRITICAL: fix the RC identity. Option A (preferred): call Purchases.configure({apiKey, appUserID: user.user_id}) once the user id is known, and defer configure until auth has resolved, so no anonymous user is ever created. Option B: in revenuecat.tsx, base identityReady and the purchaseMutation guard on the CURRENT app user id, e.g. `!(await Purchases.isAnonymous())` or `(await Purchases.getAppUserID()) === uid` stored in state, not on customerInfo.originalAppUserId. Existing customers (the review user and anyone already aliased) keep an anonymous originalAppUserId permanently, so the check must not depend on it.",
+    "HIGH: in revenuecat.tsx purchaseMutation/restoreMutation add onSuccess: (info) => queryClient.setQueryData(['revenuecat','customer-info'], info), so premium-active shows immediately after buy/restore.",
+    "After the fix, retest: subscribe-btn enabled -> purchase-confirm-ok -> 'Test valid purchase' -> premium-active visible on the same screen.",
+    "Minor: add ~8px margin above the simulated-purchase caption, enlarge the terms/privacy hit areas to 44px, and use UpgradeSheet in bulk-scan for consistency."
+  ],
+  "critical_code_review_comments": [
+    "revenuecat.tsx: rcEnabled = Platform.OS !== 'web' || __DEV__. Production web builds have RC disabled, so every web user is free-gated with no way to buy. That is fine if web is not shipped.",
+    "RevenueCatIdentity.tsx: a logIn failure only sets an error string and is never retried. A transient network failure leaves identity un-ready for the whole session.",
+    "Server keeps counting scans for subscribed users. If a subscription lapses, the user immediately sees 0/30. That is acceptable per design but worth knowing.",
+    "grep api.revenuecat.com outside node_modules: only the metro cache (SDK internals) matches. The app code never calls the REST API directly. RC env keys (test_/appl_/goog_) are all present."
+  ],
+  "updated_files": ["/app/backend/tests/test_revenuecat_quota_iter36.py (new). revenuecat.tsx was patched temporarily for verification and restored to the original byte-for-byte"],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "~70%: gating, paywall render, restore and regression pass; purchase is blocked by the identity bug; premium-active does not refresh"},
+  "seed_data_creation": "Created TEST users test_rcui_2b2243, test_rcui_afafb7 and test_rc_e76aabc3 (all deleted along with their sessions and scan_quota). The review user scan_quota was reset to 0. RC Test Store customer user_7a6e2564406b now holds a simulated pro.annual purchase; the backend user is deleted.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Use in-app navigation (history.pushState + popstate) after login: page.goto reloads the app. Gallery buttons open a file chooser; use /tmp/card.jpg and /tmp/box.png (decoded from /tmp/body.json and /tmp/boxbody.json). The RC Test Store dialog has the buttons 'Test valid purchase' / 'Test failed purchase' / 'Cancel'. Use dispatch_event('click') for upgrade-sheet-cta because the sheet is still animating. Check identity through network responses: GET api.revenuecat.com/v1/subscribers/<id> -> subscriber.original_app_user_id.",
+  "rca_of_issue": "Repro: log in as any user -> /premium -> subscribe-btn has aria-disabled=true indefinitely. Cause: initializeRevenueCat() configures with no appUserID, so the SDK creates $RCAnonymousID:X. RevenueCatIdentity then calls Purchases.logIn(uid), and RC aliases X to uid, which keeps original_app_user_id = $RCAnonymousID:X (confirmed in the identify and subscriber responses). identityReady = !originalAppUserId.startsWith('$RCAnonymousID:') is therefore false forever, and the purchase guard throws identity_not_ready. Verified fix direction: changing identityReady/guard to check the current app user id (Purchases.isAnonymous()) enabled the button, and the purchase then granted entitlement 'pro'."
+}

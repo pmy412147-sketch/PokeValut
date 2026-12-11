@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -6,93 +6,86 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   Linking,
-  Platform,
+  Modal,
+  Pressable,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFocusEffect, useRouter } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
+import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+import type { PurchasesPackage } from "react-native-purchases";
 
 import { colors, spacing, radius } from "@/src/theme";
 import { type as typography } from "@/src/theme/type";
-import * as api from "@/src/api/client";
 import { useT } from "@/src/i18n";
+import { useSubscription, isTestStore } from "@/src/lib/revenuecat";
+import { usePurchaseIdentityError } from "@/src/lib/RevenueCatIdentity";
+
+const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function PremiumScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useT();
-  const [status, setStatus] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const {
+    offerings,
+    customerInfo,
+    isSubscribed,
+    identityReady,
+    isLoading,
+    purchase,
+    restore,
+    isPurchasing,
+    isRestoring,
+  } = useSubscription();
+  const identityError = usePurchaseIdentityError();
+  const packages = useMemo(() => offerings?.current?.availablePackages ?? [], [offerings]);
+  const [selected, setSelected] = useState<PurchasesPackage | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const r = await api.getBillingStatus();
-      setStatus(r);
-    } catch (e) {
-      // ignore
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (!selected && packages.length) {
+      setSelected(packages.find((p) => p.identifier === "$rc_annual") || packages[0]);
     }
-  }, []);
+  }, [packages, selected]);
 
-  useFocusEffect(useCallback(() => { setLoading(true); load(); }, [load]));
-
-  const subscribe = async () => {
-    setBusy(true);
+  const doPurchase = async () => {
+    if (!selected) return;
+    setConfirmOpen(false);
+    setMessage(null);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
-      const r = await api.createCheckoutSession();
-      if (Platform.OS === "web") {
-        // On web open the Stripe hosted page in same window
-        window.location.href = r.url;
-      } else {
-        await WebBrowser.openBrowserAsync(r.url);
-        // Refresh after user returns
-        setTimeout(load, 2000);
-      }
+      await purchase(selected);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setMessage({ ok: true, text: t("pr_welcome") });
     } catch (e: any) {
-      Alert.alert(
-        t("pr_payment_error"),
-        e?.message?.includes("not configured")
-          ? t("pr_not_configured")
-          : e?.message || t("bs_unknown_err"),
-      );
-    } finally {
-      setBusy(false);
+      if (e?.userCancelled) return;
+      setMessage({ ok: false, text: e?.message || t("bs_unknown_err") });
     }
   };
 
-  const cancel = async () => {
-    Alert.alert(
-      t("pr_cancel_title"),
-      t("pr_cancel_msg"),
-      [
-        { text: t("pr_keep"), style: "cancel" },
-        {
-          text: t("cancel"),
-          style: "destructive",
-          onPress: async () => {
-            setBusy(true);
-            try {
-              await api.cancelPremium();
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              Alert.alert(t("pr_cancelled_title"), t("pr_cancelled_msg"));
-              load();
-            } catch (e: any) {
-              Alert.alert(t("error"), e?.message || t("bs_unknown_err"));
-            } finally {
-              setBusy(false);
-            }
-          },
-        },
-      ],
-    );
+  const onSubscribe = () => (isTestStore ? setConfirmOpen(true) : doPurchase());
+
+  const onRestore = async () => {
+    setMessage(null);
+    try {
+      const info = await restore();
+      const active = info?.entitlements?.active?.pro !== undefined;
+      setMessage({ ok: active, text: active ? t("pr_restored") : t("pr_nothing_to_restore") });
+    } catch (e: any) {
+      setMessage({ ok: false, text: e?.message || t("bs_unknown_err") });
+    }
   };
+
+  const perks = [
+    t("upsell_perk_scans"),
+    t("upsell_perk_box"),
+    t("upsell_perk_alerts"),
+    t("upsell_perk_export"),
+  ];
+  const monthly = packages.find((p) => p.identifier === "$rc_monthly");
 
   return (
     <View style={styles.container} testID="premium-screen">
@@ -108,7 +101,7 @@ export default function PremiumScreen() {
         </View>
       </SafeAreaView>
 
-      {loading ? (
+      {isLoading ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.brand} />
         </View>
@@ -119,26 +112,21 @@ export default function PremiumScreen() {
               <Ionicons name="diamond" size={26} color={colors.onBrandPrimary} />
             </View>
             <Text style={[styles.heroTitle, { fontFamily: typography.displayFamily }]}>
-              PokéVault Premium
+              Pocket Premium
             </Text>
             <Text style={styles.heroSub}>{t("pr_hero_sub")}</Text>
-            {status?.is_premium ? (
-              <View style={styles.activePill}>
+            {isSubscribed && (
+              <View style={styles.activePill} testID="premium-active">
                 <Ionicons name="checkmark-circle" size={14} color={colors.success} />
                 <Text style={styles.activeText}>{t("pr_active")}</Text>
-              </View>
-            ) : (
-              <View style={styles.pricePill}>
-                <Text style={styles.priceAmount}>€{status?.price_eur?.toFixed(2) || "4.99"}</Text>
-                <Text style={styles.pricePer}>{t("pr_per_month")}</Text>
               </View>
             )}
           </View>
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{t("pr_what_you_get")}</Text>
-            {(status?.features || []).map((f: string, i: number) => (
-              <View key={i} style={styles.featureRow}>
+            {perks.map((f) => (
+              <View key={f} style={styles.featureRow}>
                 <View style={styles.featureDot}>
                   <Ionicons name="checkmark" size={14} color={colors.onBrandPrimary} />
                 </View>
@@ -147,57 +135,166 @@ export default function PremiumScreen() {
             ))}
           </View>
 
-          <View style={styles.protection}>
-            <Ionicons name="shield-checkmark" size={16} color={colors.brand} />
-            <Text style={styles.protectionText}>
-              {t("pr_protection")}
+          {isSubscribed ? (
+            customerInfo?.managementURL ? (
+              <TouchableOpacity
+                testID="manage-subscription-btn"
+                style={styles.ctaSecondary}
+                onPress={() => Linking.openURL(customerInfo.managementURL as string)}
+              >
+                <Text style={styles.ctaSecondaryText}>{t("pr_manage")}</Text>
+              </TouchableOpacity>
+            ) : null
+          ) : packages.length === 0 ? (
+            <Text style={styles.unavailable} testID="premium-unavailable">
+              {t("pr_unavailable")}
             </Text>
-          </View>
-
-          {status?.is_premium ? (
-            <TouchableOpacity
-              onPress={cancel}
-              disabled={busy}
-              style={[styles.ctaSecondary]}
-              testID="cancel-btn"
-            >
-              {busy ? (
-                <ActivityIndicator color={colors.onSurface} />
-              ) : (
-                <Text style={styles.ctaSecondaryText}>{t("pr_cancel_sub")}</Text>
-              )}
-            </TouchableOpacity>
           ) : (
-            <TouchableOpacity
-              onPress={subscribe}
-              disabled={busy}
-              style={styles.cta}
-              testID="subscribe-btn"
-            >
-              {busy ? (
-                <ActivityIndicator color={colors.onBrandPrimary} />
-              ) : (
-                <>
-                  <Ionicons name="diamond" size={16} color={colors.onBrandPrimary} />
-                  <Text style={styles.ctaText}>
-                    {t("pr_subscribe")} · €{status?.price_eur?.toFixed(2) || "4.99"}{t("pr_per_mo")}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
+            <>
+              <View style={styles.plans}>
+                {packages.map((p) => {
+                  const active = selected?.identifier === p.identifier;
+                  const annual = p.identifier === "$rc_annual";
+                  const save =
+                    annual && monthly
+                      ? Math.round((1 - p.product.price / (monthly.product.price * 12)) * 100)
+                      : 0;
+                  return (
+                    <TouchableOpacity
+                      key={p.identifier}
+                      testID={`plan-${p.identifier.replace("$rc_", "")}`}
+                      style={[styles.plan, active && styles.planActive]}
+                      onPress={() => setSelected(p)}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.planName}>{annual ? t("pr_plan_annual") : t("pr_plan_monthly")}</Text>
+                        <Text style={styles.planPrice}>{p.product.priceString}</Text>
+                      </View>
+                      {save > 0 && (
+                        <View style={styles.saveBadge}>
+                          <Text style={styles.saveText}>-{save}%</Text>
+                        </View>
+                      )}
+                      <Ionicons
+                        name={active ? "radio-button-on" : "radio-button-off"}
+                        size={22}
+                        color={active ? colors.brand : colors.onSurfaceSecondary}
+                      />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <TouchableOpacity
+                onPress={onSubscribe}
+                disabled={isPurchasing || !identityReady || !selected}
+                style={[styles.cta, (!identityReady || !selected) && { opacity: 0.5 }]}
+                testID="subscribe-btn"
+              >
+                {isPurchasing ? (
+                  <ActivityIndicator color={colors.onBrandPrimary} />
+                ) : (
+                  <>
+                    <Ionicons name="diamond" size={16} color={colors.onBrandPrimary} />
+                    <Text style={styles.ctaText}>
+                      {t("pr_subscribe")} · {selected?.product.priceString}
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+              {isTestStore && <Text style={styles.footerText}>{t("pr_simulated")}</Text>}
+              <Text style={styles.legalText}>{t("pr_legal")}</Text>
+            </>
           )}
 
-          <TouchableOpacity onPress={() => Linking.openURL("https://stripe.com")} style={styles.footerLink}>
-            <Ionicons name="lock-closed" size={11} color={colors.muted} />
-            <Text style={styles.footerText}>{t("pr_stripe")}</Text>
+          {identityError ? (
+            <Text style={styles.errorMsg} testID="premium-identity-error">{identityError}</Text>
+          ) : null}
+          {message ? (
+            <Text style={message.ok ? styles.okMsg : styles.errorMsg} testID="premium-message">
+              {message.text}
+            </Text>
+          ) : null}
+
+          <TouchableOpacity
+            onPress={onRestore}
+            disabled={isRestoring}
+            style={styles.footerLink}
+            testID="restore-purchases-btn"
+          >
+            {isRestoring ? (
+              <ActivityIndicator color={colors.onSurface} />
+            ) : (
+              <Text style={styles.restoreText}>{t("pr_restore")}</Text>
+            )}
           </TouchableOpacity>
+          <View style={styles.legalRow}>
+            <TouchableOpacity testID="premium-terms" onPress={() => Linking.openURL(`${BACKEND}/api/terms`)}>
+              <Text style={styles.legalLink}>{t("pr_terms")}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="premium-privacy" onPress={() => Linking.openURL(`${BACKEND}/api/privacy`)}>
+              <Text style={styles.legalLink}>{t("pr_privacy")}</Text>
+            </TouchableOpacity>
+          </View>
         </ScrollView>
       )}
+
+      <Modal transparent visible={confirmOpen} animationType="fade" onRequestClose={() => setConfirmOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setConfirmOpen(false)}>
+          <Pressable style={styles.modalCard} testID="purchase-confirm-modal">
+            <Text style={styles.cardTitle}>{t("pr_confirm_title")}</Text>
+            <Text style={styles.featureText}>
+              {selected?.product.priceString} · {t("pr_simulated")}
+            </Text>
+            <View style={{ flexDirection: "row", gap: spacing.md, marginTop: spacing.lg }}>
+              <TouchableOpacity
+                testID="purchase-confirm-cancel"
+                style={[styles.ctaSecondary, { flex: 1, marginTop: 0 }]}
+                onPress={() => setConfirmOpen(false)}
+              >
+                <Text style={styles.ctaSecondaryText}>{t("cancel")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="purchase-confirm-ok"
+                style={[styles.cta, { flex: 1, marginTop: 0 }]}
+                onPress={doPurchase}
+              >
+                <Text style={styles.ctaText}>{t("pr_confirm_buy")}</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  plans: { gap: spacing.md, marginTop: spacing.lg },
+  plan: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: 64,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  planActive: { borderColor: colors.brand },
+  planName: { color: colors.onSurface, fontSize: 15, fontWeight: "700" },
+  planPrice: { color: colors.onSurfaceSecondary, fontSize: 14, marginTop: 2 },
+  saveBadge: { backgroundColor: colors.brand, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
+  saveText: { color: colors.onBrandPrimary, fontSize: 12, fontWeight: "800" },
+  unavailable: { color: colors.onSurfaceSecondary, textAlign: "center", marginTop: spacing.xl, lineHeight: 20 },
+  errorMsg: { color: colors.error, textAlign: "center", marginTop: spacing.md },
+  okMsg: { color: colors.success, textAlign: "center", marginTop: spacing.md, fontWeight: "700" },
+  restoreText: { color: colors.onSurface, fontWeight: "600", fontSize: 14, textDecorationLine: "underline" },
+  legalText: { color: colors.onSurfaceSecondary, fontSize: 11, textAlign: "center", marginTop: spacing.md, lineHeight: 16 },
+  legalRow: { flexDirection: "row", justifyContent: "center", gap: spacing.xl, marginTop: spacing.sm },
+  legalLink: { color: colors.onSurfaceSecondary, fontSize: 12, textDecorationLine: "underline", paddingVertical: spacing.sm },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center", padding: spacing.xl },
+  modalCard: { width: "100%", maxWidth: 360, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.xl, borderWidth: 1, borderColor: colors.border },
   container: { flex: 1, backgroundColor: colors.surface },
   headerRow: {
     flexDirection: "row",
@@ -323,6 +420,7 @@ const styles = StyleSheet.create({
   },
   ctaSecondaryText: { color: colors.error, fontWeight: "700", fontSize: 14 },
   footerLink: {
+    minHeight: 44,
     flexDirection: "row",
     gap: 6,
     alignItems: "center",
