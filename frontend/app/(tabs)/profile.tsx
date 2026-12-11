@@ -8,7 +8,12 @@ import {
   Image,
   Platform,
   Alert,
+  Linking,
+  Modal,
+  Pressable,
+  ActivityIndicator,
 } from "react-native";
+import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -251,6 +256,29 @@ export default function Profile() {
     other: t("pdf_other"),
     footer: t("pdf_footer"),
   };
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
+  const { deleteAccount } = useAuth();
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    setDeleteErr(null);
+    try {
+      await deleteAccount();
+    } catch (e: any) {
+      setDeleteErr(e?.message || t("bs_unknown_err"));
+      setDeleting(false);
+    }
+  };
+
+  const openSupport = async () => {
+    try {
+      const s = await api.getSupport();
+      if (s.email) Linking.openURL(`mailto:${s.email}?subject=Pocket%20support`);
+    } catch {}
+  };
+
   const exportedLabels = { exported: t("pf_exported"), saved: t("pf_pdf_saved") };
 
   const exportCollectionPdf = async () => {
@@ -512,6 +540,29 @@ export default function Profile() {
         </View>
 
         <View style={styles.section}>
+          <Text style={styles.sectionLabel}>{t("section_help")}</Text>
+          <Row
+            icon="mail-outline"
+            title={t("pf_support")}
+            subtitle={t("pf_sub_support")}
+            onPress={openSupport}
+            testID="row-support"
+          />
+          <Row
+            icon="shield-checkmark-outline"
+            title={t("pr_privacy")}
+            onPress={() => Linking.openURL(`${process.env.EXPO_PUBLIC_BACKEND_URL}/api/privacy`)}
+            testID="row-privacy"
+          />
+          <Row
+            icon="document-outline"
+            title={t("pr_terms")}
+            onPress={() => Linking.openURL(`${process.env.EXPO_PUBLIC_BACKEND_URL}/api/terms`)}
+            testID="row-terms"
+          />
+        </View>
+
+        <View style={styles.section}>
           <Text style={styles.sectionLabel}>{t("section_account")}</Text>
           <Row
             icon="log-out-outline"
@@ -521,9 +572,49 @@ export default function Profile() {
             trailing={null}
             testID="logout-button"
           />
+          <Row
+            icon="trash-outline"
+            title={t("pf_delete_account")}
+            subtitle={t("pf_sub_delete_account")}
+            danger
+            onPress={() => setDeleteOpen(true)}
+            trailing={null}
+            testID="delete-account-button"
+          />
         </View>
-        <Text style={styles.foot}>Pocket · v1.0.0</Text>
+        <Text style={styles.foot}>Pocket · v{Constants.expoConfig?.version}</Text>
       </ScrollView>
+      <Modal transparent visible={deleteOpen} animationType="fade" onRequestClose={() => setDeleteOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => !deleting && setDeleteOpen(false)}>
+          <Pressable style={styles.modalCard} testID="delete-account-modal">
+            <Text style={styles.modalTitle}>{t("pf_delete_title")}</Text>
+            <Text style={styles.modalMsg}>{t("pf_delete_msg")}</Text>
+            {deleteErr ? <Text style={styles.modalErr}>{deleteErr}</Text> : null}
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                testID="delete-account-cancel"
+                style={[styles.modalBtn, { backgroundColor: colors.surfaceTertiary }]}
+                disabled={deleting}
+                onPress={() => setDeleteOpen(false)}
+              >
+                <Text style={styles.modalBtnText}>{t("cancel")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="delete-account-confirm"
+                style={[styles.modalBtn, { backgroundColor: colors.error }]}
+                disabled={deleting}
+                onPress={confirmDelete}
+              >
+                {deleting ? (
+                  <ActivityIndicator color={colors.onSurface} />
+                ) : (
+                  <Text style={styles.modalBtnText}>{t("pf_delete_confirm")}</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -596,6 +687,14 @@ const rowStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center", padding: spacing.xl },
+  modalCard: { width: "100%", maxWidth: 360, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.xl },
+  modalTitle: { color: colors.onSurface, fontSize: 18, fontWeight: "800" },
+  modalMsg: { color: colors.onSurfaceSecondary, fontSize: 14, lineHeight: 20, marginTop: spacing.sm },
+  modalErr: { color: colors.error, marginTop: spacing.sm },
+  modalActions: { flexDirection: "row", gap: spacing.md, marginTop: spacing.xl },
+  modalBtn: { flex: 1, height: 48, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
+  modalBtnText: { color: colors.onSurface, fontWeight: "700", fontSize: 15 },
   container: { flex: 1, backgroundColor: colors.surface },
   title: {
     color: colors.onSurface,

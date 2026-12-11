@@ -23,6 +23,8 @@ type Ctx = {
   // Exchange a Google ID token (from native google-signin or web GIS) for our
   // own 7-day session token.
   loginWithIdToken: (idToken: string) => Promise<void>;
+  loginWithApple: (identityToken: string, name?: string, email?: string) => Promise<void>;
+  deleteAccount: () => Promise<void>;
   loginWithPassword: (email: string, password: string) => Promise<void>;
   registerWithPassword: (
     email: string,
@@ -38,6 +40,8 @@ const AuthContext = createContext<Ctx>({
   user: null,
   loading: true,
   loginWithIdToken: async () => {},
+  loginWithApple: async () => {},
+  deleteAccount: async () => {},
   loginWithPassword: async () => {},
   registerWithPassword: async () => ({ status: "", email: "" }),
   verifyEmail: async () => {},
@@ -63,6 +67,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const res = await api.googleLogin(idToken);
     await storage.secureSet(AUTH_TOKEN_KEY, res.session_token);
     setUser(res.user as User);
+  }, []);
+
+  const loginWithApple = useCallback(async (identityToken: string, name?: string, email?: string) => {
+    const res = await api.appleLogin(identityToken, name, email);
+    await storage.secureSet(AUTH_TOKEN_KEY, res.session_token);
+    setUser(res.user as User);
+  }, []);
+
+  const deleteAccount = useCallback(async () => {
+    await api.deleteAccount();
+    await storage.secureRemove(AUTH_TOKEN_KEY);
+    setUser(null);
   }, []);
 
   const loginWithPassword = useCallback(
@@ -116,6 +132,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         loading,
         loginWithIdToken,
+        loginWithApple,
+        deleteAccount,
         loginWithPassword,
         registerWithPassword,
         verifyEmail,

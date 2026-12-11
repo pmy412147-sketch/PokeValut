@@ -2149,8 +2149,12 @@ async def listings_index(
     min_price: Optional[float] = None,
     condition: Optional[str] = None,
     limit: int = 40,
+    authorization: Optional[str] = Header(None),
 ):
     filt: dict = {"status": "active"}
+    blocked = await _blocked_ids(await _viewer_id(authorization))
+    if blocked:
+        filt["seller_id"] = {"$nin": list(blocked)}
     if condition:
         filt["condition"] = condition
     price_filt: dict = {}
@@ -2260,7 +2264,10 @@ async def list_threads(user: dict = Depends(get_current_user)):
         }
     # attach other user info
     out = []
+    blocked = await _blocked_ids(uid)
     for t in threads.values():
+        if t["other_user_id"] in blocked:
+            continue
         u = await db.users.find_one({"user_id": t["other_user_id"]}, {"_id": 0})
         t["other"] = _public_user(u or {})
         out.append(t)
@@ -2318,6 +2325,8 @@ async def send_message(body: MessageBody, user: dict = Depends(get_current_user)
     target = await db.users.find_one({"user_id": body.to_user_id}, {"_id": 0})
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
+    if body.to_user_id in await _blocked_ids(user["user_id"]):
+        raise HTTPException(status_code=403, detail="You can't message this user")
     msg_id = f"msg_{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc)
     doc = {
@@ -2393,11 +2402,16 @@ async def create_post(body: PostBody, user: dict = Depends(get_current_user)):
 
 
 @api.get("/posts")
-async def list_posts(limit: int = 30, user_id: Optional[str] = None):
+async def list_posts(limit: int = 30, user_id: Optional[str] = None, authorization: Optional[str] = Header(None)):
     """Global timeline (or filtered by author user_id). Public."""
     filt: dict = {}
     if user_id:
         filt["user_id"] = user_id
+    blocked = await _blocked_ids(await _viewer_id(authorization))
+    if user_id and user_id in blocked:
+        return {"posts": []}
+    if blocked and not user_id:
+        filt["user_id"] = {"$nin": list(blocked)}
     docs = await db.posts.find(filt, {"_id": 0}).sort("created_at", -1).to_list(limit)
     return {"posts": [await _enrich_post(d, None) for d in docs]}
 
@@ -2444,8 +2458,9 @@ async def unlike_post(post_id: str, user: dict = Depends(get_current_user)):
 
 
 @api.get("/posts/{post_id}/comments")
-async def list_comments(post_id: str):
-    docs = await db.comments.find({"post_id": post_id}, {"_id": 0}).sort("created_at", 1).to_list(500)
+async def list_comments(post_id: str, authorization: Optional[str] = Header(None)):
+    blocked = await _blocked_ids(await _viewer_id(authorization))
+    docs = await db.comments.find({"post_id": post_id, "user_id": {"$nin": list(blocked)}}, {"_id": 0}).sort("created_at", 1).to_list(500)
     for c in docs:
         author = await db.users.find_one({"user_id": c["user_id"]}, {"_id": 0})
         c["author"] = _public_user(author or {})
@@ -2492,7 +2507,8 @@ async def delete_comment(post_id: str, comment_id: str, user: dict = Depends(get
 @api.get("/feed")
 async def social_feed(limit: int = 40, user: dict = Depends(get_current_user)):
     follows = await db.follows.find({"follower_id": user["user_id"]}, {"_id": 0}).to_list(500)
-    followee_ids = [f["followee_id"] for f in follows] + [user["user_id"]]
+    blocked = await _blocked_ids(user["user_id"])
+    followee_ids = [f["followee_id"] for f in follows if f["followee_id"] not in blocked] + [user["user_id"]]
     # Own posts + followees
     filt_posts = {"user_id": {"$in": followee_ids}}
     posts = await db.posts.find(filt_posts, {"_id": 0}).sort("created_at", -1).to_list(limit)
@@ -2501,8 +2517,8 @@ async def social_feed(limit: int = 40, user: dict = Depends(get_current_user)):
     ).sort("created_at", -1).to_list(limit)
     # If no follows and empty → bootstrap with global newest
     if not posts and not listings and not follows:
-        posts = await db.posts.find({}, {"_id": 0}).sort("created_at", -1).to_list(limit)
-        listings = await db.listings.find({"status": "active"}, {"_id": 0}).sort("created_at", -1).to_list(limit)
+        posts = await db.posts.find({"user_id": {"$nin": list(blocked)}}, {"_id": 0}).sort("created_at", -1).to_list(limit)
+        listings = await db.listings.find({"status": "active", "seller_id": {"$nin": list(blocked)}}, {"_id": 0}).sort("created_at", -1).to_list(limit)
 
     enriched_listings = await _enrich_listings(listings)
     enriched_posts = [await _enrich_post(p, user["user_id"]) for p in posts]
@@ -2516,6 +2532,187 @@ async def social_feed(limit: int = 40, user: dict = Depends(get_current_user)):
     ]
     items.sort(key=lambda x: x["created_at"], reverse=True)
     return {"items": items[:limit]}
+
+
+
+# ==========================
+# Sign in with Apple (iOS)
+# ==========================
+import jwt as _pyjwt
+from jwt import PyJWKClient as _PyJWKClient
+
+APPLE_AUDIENCES = [a.strip() for a in os.environ.get("APPLE_AUDIENCES", "").split(",") if a.strip()]
+_apple_jwks = _PyJWKClient("https://appleid.apple.com/auth/keys", cache_keys=True)
+
+
+class AppleLoginBody(BaseModel):
+    identity_token: str
+    name: Optional[str] = None
+    email: Optional[str] = None
+
+
+@api.post("/auth/apple")
+async def auth_apple(body: AppleLoginBody):
+    if not APPLE_AUDIENCES:
+        raise HTTPException(status_code=503, detail="Apple login not configured")
+    try:
+        key = await asyncio.to_thread(_apple_jwks.get_signing_key_from_jwt, body.identity_token)
+        claims = _pyjwt.decode(
+            body.identity_token, key.key, algorithms=["RS256"],
+            audience=APPLE_AUDIENCES, issuer="https://appleid.apple.com", leeway=30,
+        )
+    except Exception as e:
+        logger.warning(f"Apple token verify failed: {e}")
+        raise HTTPException(status_code=401, detail="Invalid Apple identity token")
+    apple_sub = claims["sub"]
+    token_email = claims.get("email") or body.email
+    email = _normalize_email(token_email) if token_email else None
+    now = datetime.now(timezone.utc)
+    existing = await db.users.find_one({"apple_sub": apple_sub}, {"_id": 0})
+    if not existing and email:
+        existing = await db.users.find_one({"email": email}, {"_id": 0})
+    if existing:
+        user_id = existing["user_id"]
+        upd = {"apple_sub": apple_sub, "last_login": now}
+        if email and not existing.get("email"):
+            upd["email"] = email
+        if body.name and not existing.get("name"):
+            upd["name"] = body.name
+        await db.users.update_one({"user_id": user_id}, {"$set": upd})
+        name, email = existing.get("name") or body.name, existing.get("email") or email
+        picture = existing.get("picture")
+    else:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        name, picture = body.name, None
+        doc = {"user_id": user_id, "apple_sub": apple_sub, "name": name, "picture": None,
+               "email_verified": True, "created_at": now, "last_login": now}
+        if email:
+            doc["email"] = email
+        await db.users.insert_one(doc)
+    session_token = secrets.token_urlsafe(32)
+    await db.user_sessions.insert_one({
+        "session_token": session_token, "user_id": user_id,
+        "created_at": now, "expires_at": now + timedelta(days=SESSION_TTL_DAYS),
+    })
+    return {"session_token": session_token, "user_id": user_id,
+            "user": {"user_id": user_id, "email": email, "name": name, "picture": picture}}
+
+
+# ==========================
+# Account deletion (Apple 5.1.1(v) / Google Play)
+# ==========================
+@api.delete("/auth/account")
+async def delete_account(user: dict = Depends(get_current_user)):
+    uid = user["user_id"]
+    email = user.get("email")
+    post_ids = [p["post_id"] async for p in db.posts.find({"user_id": uid}, {"_id": 0, "post_id": 1})]
+    if post_ids:
+        await db.comments.delete_many({"post_id": {"$in": post_ids}})
+    for coll in ("posts", "comments", "collection", "wishlist", "alerts", "scan_quota", "export_quota",
+                 "trades", "shares", "push_devices", "sealed_collection", "reports", "user_sessions"):
+        await db[coll].delete_many({"user_id": uid})
+    await db.messages.delete_many({"$or": [{"from_id": uid}, {"to_id": uid}]})
+    await db.listings.delete_many({"seller_id": uid})
+    await db.follows.delete_many({"$or": [{"follower_id": uid}, {"followee_id": uid}]})
+    await db.blocks.delete_many({"$or": [{"blocker_id": uid}, {"blocked_id": uid}]})
+    await db.posts.update_many({"likes": uid}, {"$pull": {"likes": uid}})
+    if email:
+        await db.email_verifications.delete_many({"email": email})
+        await db.password_resets.delete_many({"email": email})
+    await db.users.delete_one({"user_id": uid})
+    return {"status": "deleted"}
+
+
+# ==========================
+# Report & block (Apple 1.2 user-generated content)
+# ==========================
+class ReportBody(BaseModel):
+    target_type: str  # post | comment | user | listing | message
+    target_id: str
+    reason: Optional[str] = None
+
+
+@api.post("/reports")
+async def create_report(body: ReportBody, user: dict = Depends(get_current_user)):
+    if body.target_type not in ("post", "comment", "user", "listing", "message"):
+        raise HTTPException(status_code=400, detail="Invalid target type")
+    await _anti_spam(db.reports, "user_id", user["user_id"], 300, 20, "reports")
+    doc = {
+        "report_id": f"rep_{uuid.uuid4().hex[:12]}",
+        "user_id": user["user_id"],
+        "target_type": body.target_type,
+        "target_id": body.target_id,
+        "reason": (body.reason or "")[:500],
+        "status": "open",
+        "created_at": datetime.now(timezone.utc),
+    }
+    await db.reports.insert_one(doc)
+    support = os.environ.get("SUPPORT_EMAIL")
+    if support:
+        try:
+            await send_email(
+                to=support,
+                subject=f"[Pocket] New report: {body.target_type} {body.target_id}",
+                html=(f"<p>User <b>{user['user_id']}</b> reported <b>{body.target_type}</b> "
+                      f"<code>{body.target_id}</code>.</p><p>Reason: {doc['reason'] or '-'}</p>"),
+            )
+        except Exception:
+            logger.warning("Report notification email failed")
+    return {"status": "ok", "report_id": doc["report_id"]}
+
+
+async def _blocked_ids(uid: Optional[str]) -> set:
+    """Users hidden from `uid`: those they blocked and those who blocked them."""
+    if not uid:
+        return set()
+    out = set()
+    async for b in db.blocks.find({"$or": [{"blocker_id": uid}, {"blocked_id": uid}]}, {"_id": 0}):
+        out.add(b["blocked_id"] if b["blocker_id"] == uid else b["blocker_id"])
+    return out
+
+
+async def _viewer_id(authorization: Optional[str]) -> Optional[str]:
+    if authorization and authorization.lower().startswith("bearer "):
+        s = await db.user_sessions.find_one({"session_token": authorization.split(" ", 1)[1].strip()}, {"_id": 0})
+        if s:
+            return s.get("user_id")
+    return None
+
+
+@api.post("/users/{user_id}/block")
+async def block_user(user_id: str, user: dict = Depends(get_current_user)):
+    if user_id == user["user_id"]:
+        raise HTTPException(status_code=400, detail="Cannot block yourself")
+    await db.blocks.update_one(
+        {"blocker_id": user["user_id"], "blocked_id": user_id},
+        {"$setOnInsert": {"created_at": datetime.now(timezone.utc)}},
+        upsert=True,
+    )
+    await db.follows.delete_many({"$or": [
+        {"follower_id": user["user_id"], "followee_id": user_id},
+        {"follower_id": user_id, "followee_id": user["user_id"]},
+    ]})
+    return {"status": "ok", "blocked": True}
+
+
+@api.delete("/users/{user_id}/block")
+async def unblock_user(user_id: str, user: dict = Depends(get_current_user)):
+    await db.blocks.delete_one({"blocker_id": user["user_id"], "blocked_id": user_id})
+    return {"status": "ok", "blocked": False}
+
+
+@api.get("/blocks")
+async def list_blocks(user: dict = Depends(get_current_user)):
+    out = []
+    async for b in db.blocks.find({"blocker_id": user["user_id"]}, {"_id": 0}):
+        u = await db.users.find_one({"user_id": b["blocked_id"]}, {"_id": 0})
+        out.append({"user_id": b["blocked_id"], "user": _public_user(u or {})})
+    return {"blocks": out}
+
+
+@api.get("/support")
+async def support_info():
+    return {"email": os.environ.get("SUPPORT_EMAIL")}
 
 
 @app.on_event("startup")

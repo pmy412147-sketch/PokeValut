@@ -16,6 +16,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
+import ModerationMenu from "@/src/components/ModerationMenu";
 import { useT } from "@/src/i18n";
 
 export default function Thread() {
@@ -95,7 +96,17 @@ export default function Thread() {
               <Text style={styles.headerSub}>{t("tap_view_profile")}</Text>
             </View>
           </TouchableOpacity>
-          <View style={{ width: 40 }} />
+          {other ? (
+            <ModerationMenu
+              targetType="user"
+              targetId={other.user_id}
+              userId={other.user_id}
+              onBlocked={() => router.back()}
+              testID="thread-moderation"
+            />
+          ) : (
+            <View style={{ width: 40 }} />
+          )}
         </View>
       </SafeAreaView>
 

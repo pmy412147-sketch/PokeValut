@@ -20,6 +20,8 @@ import { colors, spacing, radius } from "@/src/theme";
 import { useAuth } from "@/src/context/AuthContext";
 import { useT } from "@/src/i18n";
 import GoogleSignInButton from "@/src/components/GoogleSignInButton";
+import AppleSignInButton from "@/src/components/AppleSignInButton";
+import { Linking } from "react-native";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -252,9 +254,27 @@ export default function Login() {
                 <View style={styles.divider} />
               </View>
 
+              <AppleSignInButton />
               <GoogleSignInButton />
 
-              <Text style={styles.terms}>{t("login_terms")}</Text>
+              <Text style={styles.terms}>
+                {t("login_terms")}{" "}
+                <Text
+                  testID="login-terms-link"
+                  style={{ textDecorationLine: "underline" }}
+                  onPress={() => Linking.openURL(`${process.env.EXPO_PUBLIC_BACKEND_URL}/api/terms`)}
+                >
+                  {t("pr_terms")}
+                </Text>{" "}
+                ·{" "}
+                <Text
+                  testID="login-privacy-link"
+                  style={{ textDecorationLine: "underline" }}
+                  onPress={() => Linking.openURL(`${process.env.EXPO_PUBLIC_BACKEND_URL}/api/privacy`)}
+                >
+                  {t("pr_privacy")}
+                </Text>
+              </Text>
             </View>
           </View>
         </ScrollView>

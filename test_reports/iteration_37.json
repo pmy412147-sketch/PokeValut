@@ -1,0 +1,49 @@
+{
+  "summary": "Tested App Store / Play readiness changes. Backend: 10/10 pytest passed (account deletion with full data cascade, Apple invalid token -> 401, reports for all 5 target types + 400 on invalid type, block/unblock across posts/feed/comments/threads/messages both ways, /blocks, /support, /privacy and /terms HTML). Frontend (390x844 web preview): login legal links work and no Apple button on web; profile Help & legal rows, privacy opens /api/privacy; delete-account modal cancel and confirm both work (user deleted, sent to /login, can't log in again); moderation sheets work on post, comment, listing, user and thread (report -> reasons -> done, block -> confirm -> done -> OK goes back when there is history). Regression with the review user passed (home, scan, collection, premium, feed). FIXED 1 bug: client listPosts/listComments sent auth:false, so the UI never hid blocked users' posts or comments. Still open: marketplace listings are not filtered for blocked users. No deprecated Expo packages found.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/listings (and /api/users/{id}/listings, GET /api/users/{id}, GET /api/posts/{id}, /api/deals)", "issue": "No _blocked_ids filtering. A blocked seller's listings still show in the marketplace, which breaks the block confirm text ('You won't see their ... listings'). Verified: after blocking, GET /api/listings with the blocker's Bearer still returned the blocked seller's listing. The frontend getListings/getUserListings/getUserProfile also send auth:false, so they must send the token once the backend filters.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "DELETE /api/auth/account", "issue": "Deleting the user's comments on other users' posts doesn't decrement comment_count on those posts, so counts go stale. Reports the user filed are also deleted (moderation trail lost). Apple-linked accounts don't revoke the Apple token (Apple recommends calling /auth/revoke on deletion)."},
+      {"endpoint": "POST /api/reports", "issue": "The support notification email is awaited inside the request, which adds latency. The provider returned 429 'email rate limit exceeded' after a burst of reports. The report is still stored, but consider BackgroundTasks or batching."},
+      {"endpoint": "GET /api/privacy, /api/terms", "issue": "The HTML is Slovak only (title 'Zásady ochrany súkromia') while the app UI was English in this test. Consider an EN version or ?lang."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ModerationMenu onBlocked -> router.back()", "issue": "Opening post/user/thread/listing by deep link (no history) and then blocking: OK closes the sheet but stays on the blocked user's screen. Use router.canGoBack() ? router.back() : router.replace('/home').", "testID": "moderation-done-ok", "priority": "LOW"},
+      {"component": "ModerationMenu reasons step", "issue": "The reasons list has no Cancel/Back row. The only way out is tapping the backdrop.", "testID": "moderation-sheet", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Block -> hide content (FIXED by testing agent)", "issue": "src/api/client.ts listPosts and listComments used {auth:false}, so the backend block filter never ran in the UI and blocked users' comments still showed on post detail. Removed auth:false. Verified: the comment is now hidden after blocking.", "affected_testIDs": ["post-moderation"]},
+      {"flow": "Block -> marketplace", "issue": "Blocked user's listings still visible (see backend critical).", "affected_testIDs": ["listing-moderation"]}
+    ],
+    "design_issues": [
+      {"screen": "User profile after block", "issues": ["After blocking from a thread, back navigation lands on the blocked user's profile, which still shows Follow/Message and their listings."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_store_readiness_iter37.py", "/app/backend/tests/seed_iter37_ui.py", "/app/test_reports/pytest/pytest_iter37.xml"],
+  "action_items": [
+    "HIGH: Apply _blocked_ids(viewer) filtering to GET /api/listings, /api/users/{id}/listings, /api/deals, GET /api/users/{id} and GET /api/posts/{id} (404 or hidden). Drop auth:false on the matching client calls (getListings, getUserListings, getUserProfile, getListing, getDeals) so the token is sent.",
+    "LOW: In ModerationMenu, replace onBlocked router.back() with router.canGoBack() ? router.back() : router.replace('/(tabs)/home').",
+    "LOW: Add a Cancel row to the moderation 'reasons' step.",
+    "LOW: In delete_account, $inc comment_count -1 on posts the user commented on before deleting their comments. Consider keeping reports filed by the user (anonymised) for moderation history.",
+    "LOW: app.json expo-camera plugin adds android.permission.RECORD_AUDIO (the resolved config shows CAMERA, POST_NOTIFICATIONS, CAMERA, RECORD_AUDIO). The app never records video, so set \"recordAudioAndroid\": false (and microphonePermission false) in the expo-camera plugin, or add RECORD_AUDIO to android.blockedPermissions, to avoid a Play policy flag.",
+    "LOW: Send the report notification email via BackgroundTasks (it hit a 429 rate limit during testing)."
+  ],
+  "critical_code_review_comments": [
+    "AppleSignInButton: correct iOS-only guard via isAvailableAsync; handles ERR_REQUEST_CANCELED. Backend verifies against the Apple JWKS with the audience in APPLE_AUDIENCES (bundle id + host.exp.Exponent) and issuer check. OK.",
+    "_blocked_ids is bidirectional and correctly used in posts, comments, feed (including bootstrap), threads and send_message.",
+    "ModerationMenu detects the 'done' type by comparing translated text (doneText === t('mod_blocked')). A step flag would be more robust.",
+    "profile.tsx is 765 lines (>700). Consider splitting the legal/account section and the delete modal into components."
+  ],
+  "updated_files": ["/app/frontend/src/api/client.ts (removed auth:false from listPosts and listComments so block filtering applies)"],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "~90% (all requested flows work; listing block-filter gap and deep-link back nav)"},
+  "seed_data_creation": "Created throwaway users test_blocker_/test_blocked_/test_delete_/test_uia_/test_uib_ @example.com. All were removed through DELETE /api/auth/account (verified 0 remaining, review user has 0 blocks). The review user received one TEST_del msg from a deleted user; it was cascaded away.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 1 (conftest needs the xdist worker_id) and EXPO_BACKEND_URL=<EXPO_PUBLIC_BACKEND_URL from frontend/.env>. The web UI renders in English (browser locale). Use seed_iter37_ui.py to create user A (tester) and user B (author with post, comment, listing and a message to A); the seed is written to /tmp/iter37_seed.json. Never block or delete review@pokevault.app.",
+  "rca_of_issue": "Blocked content still showed in the UI because client.ts called the public GET /api/posts and /api/posts/{id}/comments with auth:false. The backend derives the viewer from the optional Bearer header, so with no token the viewer was null and nothing was filtered. Fixed by sending the token. Listings have no block filter at all on the backend."
+}

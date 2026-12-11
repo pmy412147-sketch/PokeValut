@@ -16,7 +16,8 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Scan cards to identify and value them",
         "NSPhotoLibraryUsageDescription": "Pick a card photo to identify it"
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
@@ -27,8 +28,12 @@
       "package": "com.emergent.pokemoncardtracker.b3hhf2",
       "permissions": [
         "CAMERA",
-        "READ_EXTERNAL_STORAGE",
         "POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
@@ -50,7 +55,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Pocket needs your camera to scan Pok\u00e9mon cards."
+          "cameraPermission": "Pocket needs your camera to scan Pokémon cards.",
+          "recordAudioAndroid": false
         }
       ],
       [
@@ -67,7 +73,8 @@
       "expo-secure-store",
       "expo-sharing",
       "expo-status-bar",
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true

@@ -18,6 +18,7 @@ import { type as typography } from "@/src/theme/type";
 import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { useAuth } from "@/src/context/AuthContext";
+import ModerationMenu from "@/src/components/ModerationMenu";
 import { useT } from "@/src/i18n";
 
 export default function UserProfile() {
@@ -79,7 +80,17 @@ export default function UserProfile() {
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>{u.handle ? `@${u.handle}` : t("profile_title")}</Text>
-          <View style={{ width: 40 }} />
+          {!isMe && me ? (
+            <ModerationMenu
+              targetType="user"
+              targetId={u.user_id}
+              userId={u.user_id}
+              onBlocked={() => router.back()}
+              testID="user-moderation"
+            />
+          ) : (
+            <View style={{ width: 40 }} />
+          )}
         </View>
       </SafeAreaView>
       <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: 100 + insets.bottom, gap: spacing.lg }}>

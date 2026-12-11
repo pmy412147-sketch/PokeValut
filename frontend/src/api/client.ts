@@ -49,6 +49,18 @@ export const googleLogin = (id_token: string) =>
     body: JSON.stringify({ id_token }),
     auth: false,
   });
+export const appleLogin = (identity_token: string, name?: string, email?: string) =>
+  req<{ session_token: string; user: any }>("/api/auth/apple", {
+    method: "POST",
+    body: JSON.stringify({ identity_token, name, email }),
+    auth: false,
+  });
+export const deleteAccount = () => req<{ status: string }>("/api/auth/account", { method: "DELETE" });
+export const reportContent = (target_type: string, target_id: string, reason?: string) =>
+  req<{ status: string }>("/api/reports", { method: "POST", body: JSON.stringify({ target_type, target_id, reason }) });
+export const blockUser = (userId: string) => req<any>(`/api/users/${userId}/block`, { method: "POST" });
+export const unblockUser = (userId: string) => req<any>(`/api/users/${userId}/block`, { method: "DELETE" });
+export const getSupport = () => req<{ email: string | null }>("/api/support", { auth: false });
 export const registerEmail = (email: string, password: string, name?: string) =>
   req<{ status: string; email: string }>("/api/auth/register", {
     method: "POST",
@@ -323,7 +335,7 @@ export const listMarket = (params: {
   Object.entries(params).forEach(([k, v]) => {
     if (v != null && v !== "") p.set(k, String(v));
   });
-  return req<{ listings: any[] }>(`/api/listings?${p.toString()}`, { auth: false });
+  return req<{ listings: any[] }>(`/api/listings?${p.toString()}`);
 };
 export const getMyListings = () => req<{ listings: any[] }>("/api/listings/mine");
 export const getListing = (id: string) =>
@@ -356,7 +368,7 @@ export const listPosts = (user_id?: string, limit = 30) => {
   const p = new URLSearchParams();
   if (user_id) p.set("user_id", user_id);
   p.set("limit", String(limit));
-  return req<{ posts: any[] }>(`/api/posts?${p.toString()}`, { auth: false });
+  return req<{ posts: any[] }>(`/api/posts?${p.toString()}`);
 };
 export const getPost = (id: string) => req<any>(`/api/posts/${id}`);
 export const deletePost = (id: string) =>
@@ -366,7 +378,7 @@ export const likePost = (id: string) =>
 export const unlikePost = (id: string) =>
   req<any>(`/api/posts/${id}/like`, { method: "DELETE" });
 export const listComments = (id: string) =>
-  req<{ comments: any[] }>(`/api/posts/${id}/comments`, { auth: false });
+  req<{ comments: any[] }>(`/api/posts/${id}/comments`);
 export const createComment = (id: string, text: string) =>
   req<any>(`/api/posts/${id}/comments`, { method: "POST", body: JSON.stringify({ text }) });
 export const deleteComment = (post_id: string, comment_id: string) =>

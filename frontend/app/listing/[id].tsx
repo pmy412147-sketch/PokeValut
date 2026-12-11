@@ -19,6 +19,7 @@ import * as api from "@/src/api/client";
 import { useCurrency } from "@/src/context/CurrencyContext";
 import { formatPctSigned } from "@/src/utils/format";
 import { useAuth } from "@/src/context/AuthContext";
+import ModerationMenu from "@/src/components/ModerationMenu";
 import { useT } from "@/src/i18n";
 
 export default function ListingDetail() {
@@ -79,6 +80,14 @@ export default function ListingDetail() {
               <TouchableOpacity testID="delete-listing" onPress={remove} style={styles.iconBtn}>
                 <Ionicons name="trash-outline" size={20} color={colors.error} />
               </TouchableOpacity>
+            ) : me ? (
+              <ModerationMenu
+                targetType="listing"
+                targetId={l.listing_id}
+                userId={l.seller_id}
+                onBlocked={() => router.back()}
+                testID="listing-moderation"
+              />
             ) : <View style={{ width: 40 }} />}
           </View>
         </SafeAreaView>

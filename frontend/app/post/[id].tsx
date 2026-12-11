@@ -18,6 +18,7 @@ import { colors, spacing, radius } from "@/src/theme";
 import * as api from "@/src/api/client";
 import { PostCard } from "@/src/components/PostCard";
 import { useAuth } from "@/src/context/AuthContext";
+import ModerationMenu from "@/src/components/ModerationMenu";
 import { useT } from "@/src/i18n";
 
 export default function PostDetail() {
@@ -80,7 +81,17 @@ export default function PostDetail() {
             <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
           </TouchableOpacity>
           <Text style={styles.title}>{t("post")}</Text>
-          <View style={{ width: 40 }} />
+          {post && me && post.user_id !== me.user_id ? (
+            <ModerationMenu
+              targetType="post"
+              targetId={post.post_id}
+              userId={post.user_id}
+              onBlocked={() => router.back()}
+              testID="post-moderation"
+            />
+          ) : (
+            <View style={{ width: 40 }} />
+          )}
         </View>
       </SafeAreaView>
       <KeyboardAvoidingView
@@ -118,6 +129,14 @@ export default function PostDetail() {
                   >
                     <Ionicons name="trash-outline" size={16} color={colors.error} />
                   </TouchableOpacity>
+                ) : me ? (
+                  <ModerationMenu
+                    targetType="comment"
+                    targetId={c.comment_id}
+                    userId={c.user_id}
+                    onBlocked={load}
+                    size={16}
+                  />
                 ) : null}
               </View>
             ))
