@@ -122,3 +122,4 @@ User's existing Expo/React Native app "PokeVault" (Pokémon card collection trac
 - Android blockedPermissions: RECORD_AUDIO, READ/WRITE_EXTERNAL_STORAGE; marketplace /api/listings filters blocked sellers (client sends token).
 - 2026-12-11: Moderation dashboard app/admin-reports.tsx (ADMIN_EMAILS server-side require_admin; GET /api/admin/me, /api/admin/reports, POST /api/admin/reports/{id}/resolve remove|ban|dismiss; banned users 403 + hidden). Blocked users screen app/blocked.tsx. Blocking finished: post detail 404, user profile 404, user listings empty for blocked; nav fallback to home.
 - 2026-12-11: Banned users blocked at every session issue (_issue_session, google, apple) → 403. Post/listing detail show 'content unavailable' + back instead of infinite spinner. Testing iter 38 pass (12/13 → fixed).
+- 2026-12-11: Banned users hidden everywhere (_blocked_ids includes banned ids globally; user search excludes banned). Testing iter 39 pass.

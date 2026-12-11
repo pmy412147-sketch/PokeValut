@@ -1,0 +1,31 @@
+{
+  "summary": "I tested the change that hides all of a user's content once they are banned, on both the backend and the UI. Backend: 14 of 14 pytest checks passed (tests/test_ban_hides_content_iter39.py). The admin resolved a report with action=ban, and the author was then flagged banned=true and their sessions were revoked. Their other posts no longer appear in GET /api/posts, for anonymous users and for user A, and filtering /api/posts by author returns an empty list. They are also gone from /api/feed for A. Their other post returns 404 at /api/posts/{id}, and their comment on A's post is no longer returned by /comments. Their listing no longer appears in /api/listings. /api/users/{B} returns 404 and B's login returns 403. POST /api/messages to B is rejected and the threads list excludes B. A's content is unaffected. UI on a 375x667 viewport as admin: /admin-reports showed 3 open reports about the same author. After banning one, the list reloaded with 2 cards, each showing 'Author: TEST_UIb (banned)' and no Ban button (0 admin-ban-* buttons). I verified the SK string adm_banned='zablokovaný' in the code but tested the screen in English. Regression: review@pokevault.app logs in through the UI and lands on /home, and post detail loads with no page errors. Cleanup: all test users, posts, comments, listings, reports and sessions were deleted by id. 0 open reports, 0 banned users and 0 posts remain.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/users/search", "issue": "Search still returns banned users (no _blocked_ids or banned filter). Opening the result then gives 404. Reference: server.py:2031"},
+      {"endpoint": "GET /api/posts/{id}", "issue": "posts.comment_count is not decremented when a banned author's comments are hidden, so the count shown can be higher than the number of comments listed."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_ban_hides_content_iter39.py", "/app/test_reports/pytest/iter39_ban.xml"],
+  "action_items": [
+    "Optional: exclude banned users from /api/users/search (and check leaderboards) so banned accounts disappear everywhere.",
+    "Optional: compute comment_count excluding hidden or banned authors, or accept the higher count."
+  ],
+  "critical_code_review_comments": [
+    "_blocked_ids runs a full db.users.find({banned:true}) on every feed, post or comment request. This is fine now, but cache it or index 'banned' if the number of banned users grows.",
+    "admin-reports.tsx resolve(): after a ban, load(tab) is not awaited. It works, but the busy spinner stops before the list has reloaded."
+  ],
+  "updated_files": ["/app/backend/tests/test_ban_hides_content_iter39.py (new)"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Throwaway TEST_ users, posts, comment, listing and reports were created and then deleted by id. The UI seed used tests/ui_seed_iter38.py seed/cleanup. A TEST_iter39 post made with the review account was deleted by id. Nothing remains.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run with: cd /app/backend && python -m pytest tests/test_ban_hides_content_iter39.py -n 0 -v. The module fixture creates and cleans up its own data. pytest.ini forces -n 2 with loadscope; use -n 0 for a serial run. For UI tests, set localStorage 'pv_session_token' to the JSON-stringified token, or log in with the login-email-input, login-password-input and login-submit-button testIDs. The DB currently has 0 posts."
+}

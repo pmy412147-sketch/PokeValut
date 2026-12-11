@@ -37,6 +37,7 @@ export default function AdminReports() {
       await api.adminResolve(pending.r.report_id, pending.action);
       setItems((x) => (x || []).filter((i) => i.report_id !== pending.r.report_id));
       setPending(null);
+      if (pending.action === "ban") load(tab);
     } catch (e: any) {
       setError(e?.message || t("bs_unknown_err"));
       setPending(null);

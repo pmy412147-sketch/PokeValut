@@ -2038,7 +2038,8 @@ async def users_search(q: str = "", limit: int = 20):
             "$or": [
                 {"handle": {"$regex": f"^{_re.escape(q.lower())}"}},
                 {"name": {"$regex": _re.escape(q), "$options": "i"}},
-            ]
+            ],
+            "banned": {"$ne": True},
         },
         {"_id": 0},
     ).limit(limit).to_list(limit)
@@ -2679,10 +2680,10 @@ async def create_report(body: ReportBody, user: dict = Depends(get_current_user)
 
 
 async def _blocked_ids(uid: Optional[str]) -> set:
-    """Users hidden from `uid`: those they blocked and those who blocked them."""
+    """Users hidden from `uid`: banned accounts, plus those they blocked and those who blocked them."""
+    out = {u["user_id"] async for u in db.users.find({"banned": True}, {"_id": 0, "user_id": 1})}
     if not uid:
-        return set()
-    out = set()
+        return out
     async for b in db.blocks.find({"$or": [{"blocker_id": uid}, {"blocked_id": uid}]}, {"_id": 0}):
         out.add(b["blocked_id"] if b["blocker_id"] == uid else b["blocker_id"])
     return out
